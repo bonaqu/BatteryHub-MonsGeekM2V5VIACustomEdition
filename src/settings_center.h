@@ -21,6 +21,8 @@ struct Section { std::wstring name; std::vector<Row> rows; };
 using Factory = std::function<std::vector<Section>()>;
 void Show(HWND owner, Factory factory, int page = -1);
 void Refresh();
+bool IsVisiblePage(int page);
+void RefreshVisible(int page);
 void Close();
 bool PreTranslate(MSG* msg);
 }

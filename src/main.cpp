@@ -1218,6 +1218,8 @@ void OnResults(std::vector<DeviceStatus>& results) {
     Reconcile();  // react to the new device list now, not at the next timer tick
     UpdatePlaceholder();
     UpdateWidget();
+    settings_center::RefreshVisible(0);
+    settings_center::RefreshVisible(1);
     memory_trim::Soon();  // the poll (HID, Bluetooth, drivers) is done: give its pages back until the next one
 }
 
@@ -2130,6 +2132,7 @@ std::vector<settings_center::Section> BuildSettingsModel() {
         names.push_back(l.name);codes.push_back(l.code);
     }
     choice(0,T(L"Language"),names,selected,[codes](int i){SetLanguage(codes[i]);});
+    cmd(0,T(L"Add your own language..."),ID_LANG_ADD);
     check(0,T(L"Start with Windows"),AutostartEnabled(),ID_AUTOSTART);
     check(0,T(L"Adaptive polling"),g_adaptivePolling,ID_ADAPTIVE);
     std::vector<std::wstring> intervals;selected=0;
@@ -2153,7 +2156,7 @@ std::vector<settings_center::Section> BuildSettingsModel() {
         const auto key=g_settingsDevice;
         const auto& e=g_entries.at(key);
         info(1,StatusText(e));
-        Row visible;visible.kind=Kind::Check;visible.label=T(L"Show on the taskbar");visible.checked=!IsHidden(key);
+        Row visible;visible.kind=Kind::Check;visible.label=T(g_wantWidget?L"Show on the taskbar":L"Show in the tray");visible.checked=!IsHidden(key);
         visible.apply=[key](int val){if((!IsHidden(key))!=(val!=0))ToggleHidden(key);};
         sections[1].rows.push_back(std::move(visible));
         std::vector<Accent> colors{Accent::None};names={T(L"Automatic color")};selected=0;
@@ -2172,8 +2175,8 @@ std::vector<settings_center::Section> BuildSettingsModel() {
         choice(1,T(L"Battery alerts"),names,selected,[key,levels](int i){SetAlertOverride(key,levels[i]);});
         button(1,T(L"Rename device..."),[key]{RenameDevice(key);});
         button(1,T(L"Reset to original name"),[key]{ResetDeviceName(key);});
-        button(1,T(L"Move left"),[key]{MoveEntry(key,-1);});
-        button(1,T(L"Move right"),[key]{MoveEntry(key,1);});
+        button(1,T(g_wantWidget?L"Move left":L"Move up"),[key]{MoveEntry(key,-1);});
+        button(1,T(g_wantWidget?L"Move right":L"Move down"),[key]{MoveEntry(key,1);});
         button(1,T(L"Battery history..."),[key]{ShowHistory(key);});
         button(1,T(L"View in dashboard..."),[key]{OpenDashboard(key);});
     }
@@ -2189,17 +2192,42 @@ std::vector<settings_center::Section> BuildSettingsModel() {
     check(2,T(L"Background behind taskbar text (for transparent taskbars)"),g_widgetBackground,ID_WIDGET_BACKGROUND,g_wantWidget);
     check(2,T(L"Mark devices on a 2.4 GHz receiver"),g_connectionIcons,ID_CONNECTION_ICONS,g_wantWidget);
     check(2,T(L"Animate charging devices"),g_animateCharging,ID_ANIMATE_CHARGING,g_wantWidget);
-    check(2,T(L"Show the last 24 hours in the card"),g_hoverChart,ID_HOVER_CHART);
+    check(2,T(L"Show the last 24 hours in the card"),g_hoverChart,ID_HOVER_CHART,g_wantWidget&&g_recordHistory);
     check(2,T(L"Show estimated time instead of % (when available)"),g_runtimeWidget,ID_RUNTIME_WIDGET);
     check(2,T(L"Hide last known / asleep devices"),g_hideLastKnown,ID_HIDE_LAST_KNOWN);
-    check(2,T(L"Keep last known battery for mice"),g_keepMouseLastKnown,ID_KEEP_MOUSE_LAST_KNOWN);
+    check(2,T(L"Keep last known battery for mice"),g_keepMouseLastKnown,ID_KEEP_MOUSE_LAST_KNOWN,g_hideLastKnown);
     check(2,T(L"Dim sleeping devices"),g_dimSleeping,ID_DIM_SLEEPING);
     check(2,T(L"Show disconnected devices"),g_showDisconnectedDevices,ID_SHOW_DISCONNECTED);
     check(2,T(L"Move to tray when no devices"),g_trayWhenEmpty,ID_TRAY_WHEN_EMPTY);
     check(2,T(L"Make room for other taskbar widgets"),g_makeRoom,ID_MAKE_ROOM,g_wantWidget);
     check(2,T(L"At the left end of the taskbar"),g_farLeft,ID_FAR_LEFT,g_wantWidget);
     check(2,T(L"Just before the taskbar apps"),g_beforeApps,ID_BEFORE_APPS,g_wantWidget);
-    cmd(2,T(L"Position on the taskbar")+std::wstring(L": ")+T(L"Custom..."),ID_POSITION_FIRST+ARRAYSIZE(POSITION_OFFSETS),g_wantWidget);
+    std::vector<int> offsets;names.clear();selected=-1;
+    const int offset=LoadTaskbarOffset();
+    for(int px:POSITION_OFFSETS){
+        if(offset==px)selected=(int)offsets.size();
+        offsets.push_back(px);names.push_back(px?TF(L"{px} px from the notification area",{{L"px",std::to_wstring(px)}}):T(L"Next to the notification area"));
+    }
+    if(selected<0)selected=(int)offsets.size();
+    names.push_back(TF(L"Custom ({px} px)...",{{L"px",std::to_wstring(offset)}}));
+    choice(2,T(L"Position on the taskbar"),names,selected,[offsets](int i){
+        if(i<(int)offsets.size()) SetTaskbarOffset(offsets[i]);
+        else SettingsCommand(ID_POSITION_FIRST+ARRAYSIZE(POSITION_OFFSETS));
+    },g_wantWidget);
+    if(widget::Vertical()){
+        choice(2,T(L"Position on a vertical taskbar"),{T(L"Automatic (keeps clear of app icons)"),T(L"Top of the taskbar"),T(L"Above the notification area"),T(L"Bottom of the taskbar (moves the taskbar icons up, Windows 11)")},
+            (int)g_verticalPlace,[](int i){SetWidgetPlace((widget::VerticalPlace)i);},g_wantWidget);
+    }
+    std::vector<std::wstring> monitors{L"all",L"main"};
+    names={T(L"All monitors"),T(L"Main monitor only")};
+    const auto available=widget::OtherMonitors();
+    for(const auto& mo:available){monitors.push_back(mo.id);names.push_back(TF(L"{monitor} only",{{L"monitor",mo.label}}));}
+    selected=-1;
+    for(size_t i=0;i<monitors.size();++i) if(monitors[i]==g_widgetMonitor) selected=(int)i;
+    if(selected<0){selected=(int)monitors.size();monitors.push_back(g_widgetMonitor);names.push_back(T(L"Chosen monitor (not connected, shown on main)"));}
+    choice(2,T(L"Show the widget on"),names,selected,[monitors](int i){SetWidgetMonitor(monitors[i]);},g_wantWidget);
+    if(g_myFinder || FindWindowW(L"MyFinderApp",nullptr))
+        check(2,T(L"Show on MyDockFinder (experimental)"),g_myFinder,ID_MODE_MYFINDER,g_wantWidget);
     std::vector<int> thresholds{alerts::kDisabled};names={T(L"Off")};selected=0;
     for(int value:alerts::kThresholds){if(g_defaultThreshold==value)selected=(int)thresholds.size();thresholds.push_back(value);names.push_back(std::to_wstring(value)+L"%");}
     choice(3,T(L"Default battery alert"),names,selected,[thresholds](int i){SetDefaultThreshold(thresholds[i]);});
@@ -2209,10 +2237,10 @@ std::vector<settings_center::Section> BuildSettingsModel() {
     choice(3,T(L"Notify when charged to (saves the battery)"),names,selected,[limits](int i){SetChargeLimit(limits[i]);});
     check(3,T(L"Notify when fully charged"),g_chargedAlert,ID_CHARGED_ALERT);
     check(3,T(L"Warn again at 10% and 5%"),g_tieredAlerts,ID_TIERED_ALERTS);
-    check(3,T(L"Warn when a battery won't last the day"),g_shortRuntimeAlert,ID_SHORT_RUNTIME_ALERT);
+    check(3,T(L"Warn when a battery won't last the day"),g_shortRuntimeAlert,ID_SHORT_RUNTIME_ALERT,g_recordHistory);
     check(3,T(L"Time since charge"),g_trackSince,ID_TRACK_SINCE);
     check(3,T(L"Awake time (rough)"),g_trackAwake,ID_TRACK_AWAKE);
-    check(3,T(L"Estimated time to empty"),g_trackEmpty,ID_TRACK_EMPTY);
+    check(3,T(L"Estimated time to empty"),g_trackEmpty,ID_TRACK_EMPTY,g_recordHistory);
     check(4,T(L"Record battery history"),g_recordHistory,ID_RECORD_HISTORY);
     cmd(4,T(L"Device dashboard..."),ID_DASHBOARD);
     cmd(4,T(L"Clear all battery history"),ID_CLEAR_ALL_HISTORY);
@@ -2335,6 +2363,7 @@ LRESULT CALLBACK KeepMenuOpenFilter(int code, WPARAM wp, LPARAM lp) {
         }
         if (found && !(state & MFS_DISABLED) && KeepsMenuOpen(id)) {
             RunMenuCommand(id, *g_openMenu.ctx);
+            settings_center::Refresh();
             MenuIcons scratchIcons(g_lightTaskbar);
             MenuContext scratch;
             HMENU fresh = BuildMenu(scratchIcons, scratch);
@@ -2689,7 +2718,14 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 g_awakeBeforeSleep.clear();
                 SetEvent(g_refreshEvt);
             }
-            if (wp == TIMER_WIDGET) { Reconcile(); updates::Tick(h); }
+            if (wp == TIMER_WIDGET) {
+                Reconcile();
+                const bool open=settings_center::IsVisiblePage(5);
+                const auto before=open?updates::MenuLabel()+updates::StatusText():std::wstring();
+                const bool wasBusy=updates::Busy();
+                updates::Tick(h);
+                if(open && (wasBusy!=updates::Busy() || before!=updates::MenuLabel()+updates::StatusText())) settings_center::RefreshVisible(5);
+            }
             if (wp == TIMER_ALERT_ICON) {
                 KillTimer(h, TIMER_ALERT_ICON);
                 if (g_alertIconAdded) { TrayDelete(ALERT_ICON_ID); g_alertIconAdded = false; }

@@ -18,7 +18,7 @@ std::vector<Section> sections;
 struct Item { HWND control; HWND label; int top, height; Kind kind; size_t row; };
 std::vector<Item> items;
 int page = 0, scroll = 0, total = 0;
-bool building = false, pending = false;
+bool building = false, pending = false, deferred = false;
 int Scale(int v) { return MulDiv(v, root ? (int)GetDpiForWindow(root) : 96, 96); }
 void Layout();
 void Rebuild(bool resetScroll);
@@ -71,9 +71,21 @@ void Layout() {
     MoveWindow(panel,side+2*pad,pad,std::max(0,(int)rc.right-side-3*pad),std::max(0,(int)rc.bottom-2*pad),TRUE);
     LayoutRows();
 }
+void Mirror(HWND h) {
+    if(!h) return;
+    LONG_PTR style=GetWindowLongPtrW(h,GWL_EXSTYLE);
+    LONG_PTR desired=i18n::Rtl()?style|WS_EX_LAYOUTRTL:style&~(LONG_PTR)WS_EX_LAYOUTRTL;
+    if(style!=desired) {
+        SetWindowLongPtrW(h,GWL_EXSTYLE,desired);
+        SetWindowPos(h,nullptr,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+    }
+}
 void Rebuild(bool resetScroll) {
     if(!root || !model || building) return;
-    building=true;
+    building=true; deferred=false;
+    HWND focused=GetFocus();
+    const int focusId=focused && IsChild(panel,focused) ? GetDlgCtrlID(focused) : 0;
+    Mirror(root);Mirror(nav);Mirror(panel);
     ClearItems();
     sections=model();
     if(sections.empty()) { building=false; return; }
@@ -115,6 +127,7 @@ void Rebuild(bool resetScroll) {
     }
     total=y+Scale(10); building=false;
     Layout();
+    if(focusId>=kFirst) { HWND h=GetDlgItem(panel,focusId); if(h && IsWindowEnabled(h) && IsWindowVisible(h)) SetFocus(h); }
 }
 void Command(WPARAM wp) {
     if(building || sections.empty()) return;
@@ -127,6 +140,7 @@ void Command(WPARAM wp) {
     const int i=id-kFirst;
     if(i<0 || page<0 || page>=(int)sections.size() || i>=(int)sections[page].rows.size()) return;
     auto& r=sections[page].rows[i];
+    if(r.kind==Kind::Choice && code==CBN_CLOSEUP && deferred) { deferred=false; RequestRebuild(); }
     if(!r.enabled || !r.apply) return;
     HWND h=GetDlgItem(panel,id); int value=0;
     if(r.kind==Kind::Check && code==BN_CLICKED) value=SendMessageW(h,BM_GETCHECK,0,0)==BST_CHECKED;
@@ -172,10 +186,13 @@ LRESULT CALLBACK RootProc(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case WM_MOUSEWHEEL:return SendMessageW(panel,msg,wp,lp);
     case WM_COMMAND:Command(wp);return 0;
-    case kRebuild:pending=false;Rebuild(false);return 0;
+    case kRebuild:
+        pending=false;
+        for(const auto& item:items) if(item.kind==Kind::Choice && SendMessageW(item.control,CB_GETDROPPEDSTATE,0,0)) { deferred=true;return 0; }
+        Rebuild(false);return 0;
     case WM_CLOSE:DestroyWindow(h);return 0;
     case WM_DESTROY:
-        root=nav=panel=nullptr;items.clear();sections.clear();model={};pending=building=false;
+        root=nav=panel=nullptr;items.clear();sections.clear();model={};pending=building=deferred=false;
         if(font){DeleteObject(font);font=nullptr;}return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
@@ -192,11 +209,13 @@ void Show(HWND owner,Factory factory,int section) {
     WNDCLASSW wc{};wc.hInstance=inst;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
     wc.lpszClassName=kPanel;wc.lpfnWndProc=PanelProc;RegisterClassW(&wc);
     wc.lpszClassName=kRoot;wc.lpfnWndProc=RootProc;wc.hIcon=LoadIconW(inst,MAKEINTRESOURCEW(1));RegisterClassW(&wc);
-    HWND h=CreateWindowExW(WS_EX_APPWINDOW,kRoot,T(L"BatteryHub Settings"),WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
+    HWND h=CreateWindowExW(WS_EX_APPWINDOW|(i18n::Rtl()?WS_EX_LAYOUTRTL:0),kRoot,T(L"BatteryHub Settings"),WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
         CW_USEDEFAULT,CW_USEDEFAULT,760,630,owner,nullptr,inst,nullptr);
     if(h){ShowWindow(h,SW_SHOW);SetForegroundWindow(h);}
 }
 void Refresh(){RequestRebuild();}
+bool IsVisiblePage(int section){return root && IsWindowVisible(root) && page==section;}
+void RefreshVisible(int section){if(IsVisiblePage(section))RequestRebuild();}
 void Close(){if(root)DestroyWindow(root);}
-bool PreTranslate(MSG* msg){return root && IsDialogMessageW(root,msg)!=FALSE;}
+bool PreTranslate(MSG* msg){return root && (msg->hwnd==root || IsChild(root,msg->hwnd)) && IsDialogMessageW(root,msg)!=FALSE;}
 }
