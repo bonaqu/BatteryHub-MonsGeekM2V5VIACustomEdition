@@ -20,8 +20,8 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "BatteryHub"
-      VALUE "ProductName", "BatteryHub"
+      VALUE "FileDescription", "BatteryHub - MonsGeek M2 V5 VIA Custom Edition"
+      VALUE "ProductName", "BatteryHub MonsGeek Custom Edition"
       VALUE "FileVersion", WB_VERSION_STRING
       VALUE "ProductVersion", WB_VERSION_STRING
       VALUE "OriginalFilename", "BatteryHub.exe"

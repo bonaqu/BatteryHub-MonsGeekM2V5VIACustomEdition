@@ -1813,7 +1813,7 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_STRING, ID_REPORT, T(L"Request support for a device..."));
     AppendMenuW(m, MF_STRING, ID_SUPPORT, T(L"Support the project..."));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    const auto versionLabel = TF(L"Current version: {version}", { { L"version", appversion::wide } });
+    const auto versionLabel = TF(L"Custom Edition: {version}", { { L"version", appversion::wide } });
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, versionLabel.c_str());
     AppendMenuW(m, MF_STRING | (updates::Busy() ? MF_GRAYED : 0), ID_UPDATE, updates::MenuLabel().c_str());
     UINT updateFlags = MF_STRING | (updates::AutomaticEnabled() ? MF_CHECKED : 0) |

@@ -1,0 +1,18 @@
+# Custom Edition changelog / История изменений
+
+## 0.1.1
+
+- Identify the Custom Edition in the Windows context menu and executable metadata.
+- Repair inherited Linux CMake linking, input-report control method and package file paths; run Linux assertions even in Release configuration.
+- Align Linux package version with CUSTOM_VERSION.
+- Add a hosted Windows installer migration regression: check the real 0.1.0 release manifest signature against the owner's public key, then verify the installed path, startup entry, settings, history and updater-mode installer flags.
+- No changes to the tested keyboard firmware patch or MonsGeek battery protocol.
+
+**RU:** явное обозначение кастомной редакции в меню Windows и свойствах EXE; восстановление Linux-сборки и упаковки; дополнительная проверка подлинности релиза 0.1.0 и миграции установленного приложения в CI. Прошивка и драйвер MonsGeek не менялись. Полная проверка обновления из GUI на реальном ПК выполняется отдельно.
+
+## 0.1.0 — 2026-12-07
+
+- Add support for MonsGeek M2 V5 VIA US ANSI on the stock 2.4 GHz receiver with the separate custom QMK firmware.
+- Add independent signed update channel, installer/portable build and bilingual documentation.
+- Windows release CI succeeded; the owner-tested prototype reported 100% and later 98%.
+- Owner uploaded the signature asset after release publication. The 0.1.1 CI independently verifies it.

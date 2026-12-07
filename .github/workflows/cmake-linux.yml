@@ -24,20 +24,12 @@ jobs:
 
       - name: Select version and update channel
         run: |
-          version=0.0.0
+          version="$(tr -d '\r\n' < CUSTOM_VERSION)"
           channel=dev
-          case "$GITHUB_REF" in
-            refs/tags/v*)
-              version="${GITHUB_REF_NAME#v}"
-              if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
-                echo 'Unsupported release tag' >&2
-                exit 1
-              fi
-              if [ "$GITHUB_REPOSITORY" = "krisgfx9/Wireless-Device-Battery-Monitor" ]; then
-                channel=stable
-              fi
-              ;;
-          esac
+          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo 'Invalid CUSTOM_VERSION' >&2
+            exit 1
+          fi
           echo "WB_VERSION=$version" >> "$GITHUB_ENV"
           echo "WB_CHANNEL=$channel" >> "$GITHUB_ENV"
 

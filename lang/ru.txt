@@ -199,3 +199,4 @@ BatteryHub could not reopen. Please start it manually or repair the installation
 BatteryHub is up to date. = Установлена последняя версия BatteryHub.
 BatteryHub update = Обновление BatteryHub
 BatteryHub will close briefly while the update is installed. = BatteryHub ненадолго закроется на время установки обновления.
+Custom Edition: {version} = Кастомная версия: {version}
