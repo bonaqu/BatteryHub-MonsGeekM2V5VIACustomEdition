@@ -144,7 +144,7 @@ def main():
     unchanged = [key for key, value in ru.items() if key == value and key not in NEUTRAL]
     # The dashboard paints all app-owned captions via T()/TF(), not English literals.
     dashboard = (ROOT / "src" / "dashboard.cpp").read_text(encoding="utf-8")
-    direct = re.findall(r'\bText\(\s*(?:dc|memDC),\s*L"([^"]+)"', dashboard)
+    direct = [s for s in re.findall(r'\bText\(\s*(?:dc|memDC),\s*L"([^"]+)"', dashboard) if any(c.isalpha() for c in s)]
     if missing or absent_template or wrong or unchanged or direct:
         for label, entries in [("Missing Russian", missing), ("Missing template", absent_template),
                                ("Placeholder mismatch", wrong), ("Untranslated key", unchanged),

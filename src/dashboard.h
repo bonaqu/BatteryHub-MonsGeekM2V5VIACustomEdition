@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "devices.h"
+#include "brands.h"
 #include "history_model.h"
 
 namespace dashboard {
@@ -18,6 +19,7 @@ void Show(HWND owner = nullptr);
 void Close();
 // Refresh already open UI when the active language changes.
 void RefreshLanguage();
+void SetAccentResolver(Accent (*resolver)(const DeviceStatus&));
 
 // Returns true if the dashboard window is currently open.
 bool IsOpen();

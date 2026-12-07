@@ -61,7 +61,7 @@ void SetShowPercentSign(bool on);
 //  * CompactBar: the same with the level bar only, no number (a level that is not a number still shows as text)
 //  * Ring: the device icon inside a ring that fills with the charge; one-row taskbars only, else Icon
 // The values are stored in the settings.
-enum class Style { Icon = 0, CompactPercent = 1, Ring = 2, CompactBar = 3 };
+enum class Style { Icon = 0, CompactPercent = 1, Ring = 2, CompactBar = 3, MinimalPercent = 4, HorizontalBar = 5 };
 void SetStyle(Style style);
 // Small wireless mark after the level of devices on a 2.4 GHz receiver (kept across Create/Destroy).
 void SetConnectionIcons(bool on);

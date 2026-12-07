@@ -8,6 +8,7 @@ enum class Accent {
     None,
     Razer, Logitech, SteelSeries, Corsair, HyperX, Rog, Zowie,
     PlayStation, Xbox, Galaxy, Apple, Jabra, Jbl, CoolerMaster, Steam, Endorfy, Redragon, Wobkey, Ardor,
+    CustomBlue=100, CustomGreen, CustomPurple, CustomOrange, CustomPink, CustomTeal, CustomRed, CustomSilver,
 };
 
 struct BrandColor { unsigned char r, g, b; };
@@ -23,6 +24,8 @@ struct BrandStyle {
 const BrandStyle* AllBrands(int& count);
 const BrandStyle& StyleOf(Accent a);
 BrandColor AccentColor(Accent a, bool lightTaskbar);
+const BrandStyle* CustomColors(int& count);
+bool IsCustomAccent(Accent a);
 
 // Picks the brand from the driver key ("steelseries:..."), then the USB / Bluetooth vendor id, then the name.
 Accent BrandOf(const DeviceStatus& s);

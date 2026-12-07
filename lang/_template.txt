@@ -400,4 +400,18 @@ docked, Astro Command Center =
 Last receiver response: {age} = 
 Polling deferred to save power = 
 Receiver sample age unknown = 
-Last known value = 
+Last known value =
+
+# Custom colors and styles
+Device color = 
+Automatic color = 
+Blue = 
+Green = 
+Purple = 
+Orange = 
+Pink = 
+Teal = 
+Red = 
+Silver = 
+Percentage only = 
+Icon with horizontal bar = 

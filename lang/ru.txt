@@ -386,3 +386,17 @@ Last receiver response: {age} = Последний ответ ресивера: 
 Polling deferred to save power = Опрос отложен для экономии энергии
 Receiver sample age unknown = Возраст показания ресивера неизвестен
 Last known value = Последнее известное значение
+
+# Custom colors and styles
+Device color = Цвет устройства
+Automatic color = Автоматический цвет
+Blue = Синий
+Green = Зелёный
+Purple = Фиолетовый
+Orange = Оранжевый
+Pink = Розовый
+Teal = Бирюзовый
+Red = Красный
+Silver = Серебристый
+Percentage only = Только процент заряда
+Icon with horizontal bar = Значок с горизонтальной шкалой

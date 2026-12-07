@@ -52,6 +52,8 @@ test: test-update-core test-update-win test-update-signature test-i18n
 	./build/chart_policy_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/dashboard_layout_test.cpp -o build/dashboard_layout_test.exe
 	./build/dashboard_layout_test.exe
+	$(CXX) -std=c++17 -O2 -Wall tests/custom_colors_test.cpp src/brands.cpp -o build/custom_colors_test.exe
+	./build/custom_colors_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/runtime_estimate_test.cpp -o build/runtime_estimate_test.exe
 	./build/runtime_estimate_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/charge_estimate_test.cpp -o build/charge_estimate_test.exe

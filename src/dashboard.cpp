@@ -28,6 +28,7 @@ int g_scroll = 0;
 int g_contentHeight = 0;
 int g_wheelRemainder = 0;
 DeviceKind g_filterKind = DeviceKind::Other;
+Accent (*g_resolveAccent)(const DeviceStatus&) = nullptr;
 
 std::vector<DeviceStatus> g_devices;
 battery_history::Store g_store;
@@ -268,7 +269,7 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
         RoundedRect(dc, cardRect, P().panel, borderCol, Ui(w, 12));
 
         // Brand color indicator strip on left
-        Accent acc = BrandOf(d);
+        Accent acc = g_resolveAccent ? g_resolveAccent(d) : BrandOf(d);
         BrandColor bc = AccentColor(acc, g_light);
         COLORREF brandCol = acc != Accent::None ? RGB(bc.r, bc.g, bc.b) : P().blue;
         RECT brandBar{ left + Ui(w, 8), top + Ui(w, 12), left + Ui(w, 12), top + cardH - Ui(w, 12) };
@@ -900,6 +901,8 @@ void Show(HWND owner) {
     UpdateWindow(g_dashWnd);
     SetForegroundWindow(g_dashWnd);
 }
+
+void SetAccentResolver(Accent (*resolver)(const DeviceStatus&)) { g_resolveAccent=resolver; }
 
 void RefreshLanguage() {
     if (g_dashWnd && IsWindow(g_dashWnd)) {

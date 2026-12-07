@@ -73,7 +73,7 @@ enum MenuId : UINT {
     ID_TRAY_WHEN_EMPTY, ID_MAKE_ROOM, ID_FAR_LEFT, ID_PERCENT_SIGN, ID_BEFORE_APPS, ID_CONNECTION_ICONS, ID_KEEP_MOUSE_LAST_KNOWN, ID_SHORT_RUNTIME_ALERT, ID_HOVER_CHART, ID_ANIMATE_CHARGING, ID_TRACK_SINCE, ID_TRACK_AWAKE, ID_TRACK_EMPTY, ID_RUNTIME_WIDGET, ID_MODE_MYFINDER, ID_CHARGED_ALERT, ID_TIERED_ALERTS, ID_DASHBOARD,
     ID_CLEAR_ALL_HISTORY, ID_RESET_ALERT_OVERRIDES,  // "Default battery alert" and "Clear all battery history"
     ID_PLACE_AUTO, ID_PLACE_TOP, ID_PLACE_TRAY, ID_PLACE_BOTTOM,  // "Position on a vertical taskbar"
-    ID_STYLE_ICON, ID_STYLE_COMPACT_PERCENT, ID_STYLE_COMPACT_BAR, ID_STYLE_RING, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
+    ID_STYLE_ICON, ID_STYLE_COMPACT_PERCENT, ID_STYLE_COMPACT_BAR, ID_STYLE_RING, ID_STYLE_MINIMAL, ID_STYLE_HORIZONTAL_BAR, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
     ID_POSITION_FIRST = 700,  // "Position on the taskbar": ID_POSITION_FIRST + 0..5, then the custom value
     ID_POLL_FIRST = 500,  // "Check battery every": ID_POLL_FIRST + 0..7
     ID_LIMIT_OFF = 600, ID_LIMIT_FIRST,  // "Notify when charged to": off, then alerts::kChargeLimits
@@ -86,7 +86,7 @@ enum MenuId : UINT {
 enum DeviceCmd : UINT {
     DEV_TOGGLE, DEV_LEFT, DEV_RIGHT, DEV_RENAME, DEV_RESET_NAME, DEV_HISTORY,
     DEV_ALERT_FIRST = 6, DEV_ALERT_DEFAULT = DEV_ALERT_FIRST + 8, DEV_ALERT_OFF,
-    DEV_DASHBOARD = 16, DEV_STRIDE = 32
+    DEV_DASHBOARD = 16, DEV_COLOR_AUTO = 17, DEV_COLOR_FIRST = 18, DEV_STRIDE = 32
 };
 
 const wchar_t* kAppName = L"BatteryHub";
@@ -519,6 +519,8 @@ widget::Style LoadWidgetStyle() {
     if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"WidgetStyle", RRF_RT_REG_DWORD, nullptr, &v, &sz) == ERROR_SUCCESS)
         return v == (DWORD)widget::Style::CompactPercent ? widget::Style::CompactPercent
              : v == (DWORD)widget::Style::CompactBar     ? widget::Style::CompactBar
+             : v == (DWORD)widget::Style::MinimalPercent ? widget::Style::MinimalPercent
+             : v == (DWORD)widget::Style::HorizontalBar ? widget::Style::HorizontalBar
              : v == (DWORD)widget::Style::Ring           ? widget::Style::Ring : widget::Style::Icon;
     if (LoadBoolSetting(L"StackedLayout", false)) return widget::Style::CompactPercent;
     return LoadBoolSetting(L"RingStyle", false) ? widget::Style::Ring : widget::Style::Icon;
@@ -697,7 +699,21 @@ HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barCol
 
 Rgb Foreground() { return g_lightTaskbar ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }; }
 
-Accent AccentFor(const DeviceStatus& s) { return g_brandColors ? BrandOf(s) : Accent::None; }
+const wchar_t kColorKey[] = L"Software\\WirelessBattery\\DeviceColors";
+std::map<std::wstring,Accent> g_deviceColors;
+Accent DeviceColor(const std::wstring& key) {
+    const auto it=g_deviceColors.find(key);
+    if (it!=g_deviceColors.end()) return it->second;
+    DWORD v=0,n=sizeof(v);
+    RegGetValueW(HKEY_CURRENT_USER,kColorKey,key.c_str(),RRF_RT_REG_DWORD,nullptr,&v,&n);
+    const auto a=IsCustomAccent((Accent)v)?(Accent)v:Accent::None;
+    if(g_deviceColors.size()<512) g_deviceColors[key]=a;
+    return a;
+}
+Accent AccentFor(const DeviceStatus& s) {
+    const auto custom=DeviceColor(s.key);
+    return custom!=Accent::None?custom:g_brandColors?BrandOf(s):Accent::None;
+}
 
 // glyph != 0: the device's symbol with the level as the bar, instead of the number (option, PR #1632).
 HICON IconFor(int pct, bool charging, bool dim, Accent accent, wchar_t glyph = 0) {
@@ -1379,6 +1395,13 @@ void SetBrandColors(bool on) {
     UpdateWidget();
 }
 
+void SetDeviceColor(const std::wstring& key,Accent a) {
+    if(key.empty() || (a!=Accent::None && !IsCustomAccent(a))) return;
+    if(a==Accent::None) RegDeleteKeyValueW(HKEY_CURRENT_USER,kColorKey,key.c_str());
+    else { DWORD v=(DWORD)a; RegSetKeyValueW(HKEY_CURRENT_USER,kColorKey,key.c_str(),REG_DWORD,&v,sizeof(v)); }
+    g_deviceColors[key]=a;
+    RedrawAll(); UpdateWidget(); dashboard::RefreshLanguage();
+}
 void SetChargeLimit(int limit) {
     g_chargeLimit = limit;
     DWORD v = (DWORD)limit;
@@ -1623,6 +1646,13 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
         }
         AppendMenuW(sub, MF_POPUP, (UINT_PTR)alertMenu, T(L"Battery alerts"));
         icons.SetLast(sub, 0xEA8F);  // Ringer
+        HMENU colors=CreatePopupMenu();
+        const auto chosen=DeviceColor(k);
+        AppendMenuW(colors,MF_STRING|(chosen==Accent::None?MF_CHECKED:0),base+DEV_COLOR_AUTO,T(L"Automatic color"));
+        int nColors=0; const auto* palette=CustomColors(nColors);
+        for(int i=0;i<nColors;++i)
+            AppendMenuW(colors,MF_STRING|(chosen==palette[i].accent?MF_CHECKED:0),base+DEV_COLOR_FIRST+i,T(palette[i].name));
+        AppendMenuW(sub,MF_POPUP,(UINT_PTR)colors,T(L"Device color"));
         AppendMenuW(sub, MF_STRING, base + DEV_HISTORY, T(L"Battery history..."));
         icons.SetLast(sub, 0xE81C);  // History
         AppendMenuW(sub, MF_STRING, base + DEV_DASHBOARD, T(L"View in dashboard..."));
@@ -1679,11 +1709,15 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
         AppendMenuW(sub, MF_STRING, ID_STYLE_COMPACT_PERCENT, T(L"Icon (compact, percentage)"));
         AppendMenuW(sub, MF_STRING, ID_STYLE_COMPACT_BAR, T(L"Icon (compact, bar)"));
         AppendMenuW(sub, MF_STRING, ID_STYLE_RING, T(L"Ring"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_MINIMAL, T(L"Percentage only"));
+        AppendMenuW(sub, MF_STRING, ID_STYLE_HORIZONTAL_BAR, T(L"Icon with horizontal bar"));
         AppendMenuW(sub, MF_STRING, ID_STYLE_TRAY_ICON, T(L"Tray (device icon)"));
         AppendMenuW(sub, MF_STRING, ID_STYLE_TRAY_PERCENT, T(L"Tray (battery percentage)"));
         UINT checked = !g_wantWidget                           ? (g_trayDeviceIcons ? ID_STYLE_TRAY_ICON : ID_STYLE_TRAY_PERCENT)
                      : g_widgetStyle == widget::Style::CompactPercent ? ID_STYLE_COMPACT_PERCENT
                      : g_widgetStyle == widget::Style::CompactBar ? ID_STYLE_COMPACT_BAR
+                     : g_widgetStyle == widget::Style::MinimalPercent ? ID_STYLE_MINIMAL
+                     : g_widgetStyle == widget::Style::HorizontalBar ? ID_STYLE_HORIZONTAL_BAR
                      : g_widgetStyle == widget::Style::Ring    ? ID_STYLE_RING : ID_STYLE_ICON;
         CheckMenuRadioItem(sub, ID_STYLE_ICON, ID_STYLE_TRAY_PERCENT, checked, MF_BYCOMMAND);
         AppendMenuW(sub, MF_SEPARATOR, 0, nullptr);
@@ -1933,8 +1967,12 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
         case ID_STYLE_COMPACT_PERCENT:
         case ID_STYLE_COMPACT_BAR:
         case ID_STYLE_RING:
+        case ID_STYLE_MINIMAL:
+        case ID_STYLE_HORIZONTAL_BAR:
             SetWidgetStyle(cmd == ID_STYLE_COMPACT_PERCENT ? widget::Style::CompactPercent
                            : cmd == ID_STYLE_COMPACT_BAR   ? widget::Style::CompactBar
+                           : cmd == ID_STYLE_MINIMAL ? widget::Style::MinimalPercent
+                           : cmd == ID_STYLE_HORIZONTAL_BAR ? widget::Style::HorizontalBar
                            : cmd == ID_STYLE_RING          ? widget::Style::Ring : widget::Style::Icon);
             SetMode(true);
             break;
@@ -1989,10 +2027,13 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
                     case DEV_ALERT_OFF: SetAlertOverride(key, alerts::kDisabled); break;
                     case DEV_DASHBOARD: OpenDashboard(key); break;
                     case DEV_HISTORY: ShowHistory(key); break;
+                    case DEV_COLOR_AUTO: SetDeviceColor(key,Accent::None); break;
                     default: {
                         UINT slot = (cmd - ID_DEVICE_FIRST) % DEV_STRIDE;
                         if (slot >= DEV_ALERT_FIRST && slot < DEV_ALERT_FIRST + alerts::kThresholdCount)
                             SetAlertOverride(key, alerts::kThresholds[slot - DEV_ALERT_FIRST]);
+                        else { int count=0; const auto* palette=CustomColors(count);
+                            if(slot>=DEV_COLOR_FIRST && slot<DEV_COLOR_FIRST+(UINT)count) SetDeviceColor(key,palette[slot-DEV_COLOR_FIRST].accent); }
                         break;
                     }
                 }
@@ -2015,7 +2056,7 @@ bool KeepsMenuOpen(UINT id) {
         case ID_RUNTIME_WIDGET: case ID_WIDGET_BACKGROUND: case ID_MONITOR_ALL: case ID_MONITOR_MAIN: case ID_BRAND_COLORS:
         case ID_PERCENT_SIGN: case ID_CONNECTION_ICONS: case ID_MAKE_ROOM:
         case ID_PLACE_AUTO: case ID_PLACE_TOP: case ID_PLACE_TRAY: case ID_PLACE_BOTTOM: case ID_FAR_LEFT: case ID_BEFORE_APPS:
-        case ID_STYLE_ICON: case ID_STYLE_COMPACT_PERCENT: case ID_STYLE_COMPACT_BAR: case ID_STYLE_RING: case ID_STYLE_TRAY_ICON: case ID_STYLE_TRAY_PERCENT:
+        case ID_STYLE_ICON: case ID_STYLE_COMPACT_PERCENT: case ID_STYLE_COMPACT_BAR: case ID_STYLE_RING: case ID_STYLE_MINIMAL: case ID_STYLE_HORIZONTAL_BAR: case ID_STYLE_TRAY_ICON: case ID_STYLE_TRAY_PERCENT:
         case ID_MODE_MYFINDER:
         case ID_AUTO_UPDATE:
         case ID_DEFAULT_ALERT_OFF: case ID_RESET_ALERT_OVERRIDES:
@@ -2775,6 +2816,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     widget::SetAnimateCharging(g_animateCharging);
     g_widgetBackground = LoadWidgetBackground();
     g_brandColors = LoadBrandColors();
+    dashboard::SetAccentResolver(AccentFor);
     g_widgetStyle = LoadWidgetStyle();
     widget::SetStyle(g_widgetStyle);
     g_makeRoom = LoadMakeRoom();

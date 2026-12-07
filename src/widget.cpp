@@ -991,6 +991,8 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         slots.push_back({ (int)glyph, (int)glyph + 1, mark || link ? (int)glyph + 2 : -1 });
         const bool buds = it.budLeft >= 0 || it.budRight >= 0;
         // Earbuds in the one-row layout: "[left bud] 80  [right bud] 75", each level next to its own bud.
+        const bool minimal = g_style==widget::Style::MinimalPercent && !buds && barH<=barW;
+        const bool barOnly = g_style==widget::Style::HorizontalBar && !buds && barH<=barW && it.percent>=0 && it.text.empty();
         const bool budRow = buds && g_style != widget::Style::CompactPercent && g_style != widget::Style::CompactBar && barH <= barW;
         const int budH = Px(19);
         if (budRow && it.budLeft >= 0 && it.budRight >= 0) {
@@ -1004,12 +1006,13 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         Piece icon{ buds ? EarbudMask(budH, budRow && it.budRight >= 0)
                          : RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons, g_light),
                     branded ? accent : fg, a, budRow ? Px(4) : Px(5) };
-        if (branded && !it.dim) {
+        if (minimal) { icon.m=Mask{}; icon.gapAfter=0; }
+        if (branded && !it.dim && !minimal) {
             icon.haloR = Px(3);
             icon.halo = Halo(icon.m, icon.haloR);
             icon.haloAlpha = g_light ? 60 : 140;
         }
-        icon.charging = g_animateCharging && it.charging && !it.full;
+        icon.charging = !minimal && g_animateCharging && it.charging && !it.full;
         out.push_back(std::move(icon));
         std::wstring t = !it.text.empty() ? it.text : it.percent >= 0 ? std::to_wstring(it.percent) + (g_showPercentSign ? L"%" : L"") : L"?";
         if (budRow) {
@@ -1019,13 +1022,16 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         } else if (buds && it.text.empty() && it.budLeft >= 0 && it.budRight >= 0) {
             t = std::to_wstring(it.budLeft) + L" · " + std::to_wstring(it.budRight);  // stacked / vertical: "80 · 75"
         }
+        if (minimal && !it.label.empty()) t=it.label+L" "+t;
+        if (minimal && branded && !it.low) tc=accent;
         Piece label{ RenderMask(t, text, g_light), tc, a, mark || link ? Px(2) : 0 };
+        if (barOnly) { label.m=Mask{}; label.m.w=Px(36); }
         if (g_style == widget::Style::CompactBar && it.percent >= 0 && !budRow) {
             // Bar only: no number, just room for the bar as wide as the icon (its height adds nothing).
             label.m = Mask{};
             label.m.w = out[glyph].m.w;
         }
-        if (it.percent >= 0 && g_style != widget::Style::CompactPercent && !budRow) {  // compact with the number: no bar
+        if (it.percent >= 0 && !minimal && g_style != widget::Style::CompactPercent && !budRow) {  // compact with the number: no bar
             label.barPct = it.percent;
             // Blue while charging, red when low; otherwise the brand color, or the percentage's own color.
             label.barColor = it.charging && !it.full ? charge : it.low ? red : branded ? accent : tc;
@@ -1042,7 +1048,7 @@ std::vector<Piece> Layout(int barW, int barH, int& width, int& height) {
         if (mark) out.push_back({ RenderMask(std::wstring(1, it.full ? kCheck : kBolt), bolt, g_light), it.full ? full : charge, a, 0 });
         else if (link) out.push_back({ RenderMask(std::wstring(1, kWifi), bolt, g_light), fg, a * 160 / 255, 0 });
         out.back().gapAfter = i + 1 < g_items.size() ? Px(14) : 0;
-        if (!it.label.empty()) {  // tiny caption in the bottom-right corner of the icon
+        if (!minimal && !it.label.empty()) {  // tiny caption in the bottom-right corner of the icon
             Piece c{ RenderMask(it.label, caption, g_light), fg, a, 0 };
             c.anchor = (int)glyph;
             c.bx = out[glyph].m.w - c.m.w + Px(3);
@@ -1664,6 +1670,36 @@ std::wstring Fit(std::wstring s, HFONT font, int maxW) {
     return s;
 }
 
+// Wrap status text rather than silently eliding the end of translations.
+std::vector<std::wstring> WrapCardText(const std::wstring& text, HFONT font, int width) {
+    std::vector<std::wstring> lines;
+    HDC dc=CreateCompatibleDC(nullptr);
+    if (!dc) return {text};
+    HGDIOBJ old=SelectObject(dc,font);
+    auto fits=[&](size_t a,size_t b) { SIZE z{}; GetTextExtentPoint32W(dc,text.data()+a,(int)(b-a),&z); return z.cx<=width; };
+    size_t start=0;
+    while(start<text.size() && lines.size()<3) {
+        size_t end=start,space=start;
+        while(end<text.size() && fits(start,end+1)) {
+            ++end;
+            if (iswspace(text[end-1])) space=end;
+        }
+        if(end<text.size() && space>start) end=space;
+        if(end==start) ++end;
+        // Never split a UTF-16 surrogate pair.
+        if(end<text.size() && text[end-1]>=0xD800 && text[end-1]<=0xDBFF) ++end;
+        if(lines.size()==2 && end<text.size()) {
+            lines.push_back(Fit(text.substr(start),font,width)); break;
+        }
+        auto line=text.substr(start,end-start);
+        while(!line.empty() && iswspace(line.back())) line.pop_back();
+        lines.push_back(std::move(line));
+        start=end; while(start<text.size() && iswspace(text[start])) ++start;
+    }
+    SelectObject(dc,old); DeleteDC(dc);
+    return lines;
+}
+
 // Rounded rectangle with anti-aliased corners.
 void FillRound(Canvas& cv, int x0, int y0, int w, int h, int r, Rgb c, int alpha) {
     for (int y = y0; y < y0 + h; y++)
@@ -1716,7 +1752,7 @@ void ShowCard(HWND strip, int item) {
     HFONT big = MakeFont(Px(28), FW_SEMIBOLD, L"Segoe UI Variable Display", L"Segoe UI");
     HFONT body = MakeFont(Px(12), FW_NORMAL, L"Segoe UI Variable Text", L"Segoe UI");
 
-    const int pad = Px(16), minW = Px(240), maxW = Px(380), textMax = maxW - 2 * pad;
+    const int pad = Px(16), minW = Px(272), maxW = Px(440), textMax = maxW - 2 * pad;
     struct Line { Mask m; Rgb c; int x, y; };
     std::vector<Line> lines;
     Mask glyph;
@@ -1757,7 +1793,7 @@ void ShowCard(HWND strip, int item) {
         Mask lv = RenderLine(level, big);
         int lvY = y;
         W = std::max(W, lv.w + 2 * pad);
-        Rgb levelColor = it.low ? red : fg;
+        Rgb levelColor = it.low ? red : it.dim ? sub : fg;
         lines.push_back({ std::move(lv), levelColor, pad, lvY });
         y += lines.back().m.h + Px(4);
         // level bar
@@ -1775,8 +1811,8 @@ void ShowCard(HWND strip, int item) {
         std::vector<std::wstring> rest;
         if (!it.status.empty()) rest.push_back(it.status);
         rest.insert(rest.end(), it.info.begin(), it.info.end());
-        for (const auto& t : rest) {
-            Mask m = RenderLine(Fit(t, body, textMax), body);
+        for (const auto& t : rest) for (const auto& wrapped : WrapCardText(t,body,textMax-2)) {
+            Mask m = RenderLine(wrapped, body);
             W = std::max(W, m.w + 2 * pad);
             lines.push_back({ std::move(m), sub, pad, y });
             y += lines.back().m.h + Px(2);

@@ -30,6 +30,18 @@ const BrandStyle kBrands[] = {
     { Accent::Ardor,        L"Ardor",        { 228,   2,  44 }, { 189,   1,  36 } },  // logo #E4022C
 };
 
+// Preset accents have separate light/dark variants, independent from brand detection.
+const BrandStyle kCustom[] = {
+    {Accent::CustomBlue,   L"Blue",   {100,175,255}, {0,90,190}},
+    {Accent::CustomGreen,  L"Green",  {100,216,125}, {20,125,55}},
+    {Accent::CustomPurple, L"Purple", {188,150,255}, {105,57,185}},
+    {Accent::CustomOrange, L"Orange", {255,174,85},  {155,77,0}},
+    {Accent::CustomPink,   L"Pink",   {255,145,205}, {175,52,118}},
+    {Accent::CustomTeal,   L"Teal",   {78,215,205},  {0,120,112}},
+    {Accent::CustomRed,    L"Red",    {255,111,125}, {185,35,54}},
+    {Accent::CustomSilver, L"Silver", {205,212,226}, {93,103,120}},
+};
+
 std::wstring Lower(std::wstring s) {
     for (auto& c : s) c = towlower(c);
     return s;
@@ -151,8 +163,12 @@ const BrandStyle* AllBrands(int& count) {
 const BrandStyle& StyleOf(Accent a) {
     for (const auto& b : kBrands)
         if (b.accent == a) return b;
+    for (const auto& b : kCustom) if (b.accent==a) return b;
     return kBrands[0];
 }
+
+const BrandStyle* CustomColors(int& count) { count=(int)(sizeof(kCustom)/sizeof(kCustom[0])); return kCustom; }
+bool IsCustomAccent(Accent a) { return a>=Accent::CustomBlue && a<=Accent::CustomSilver; }
 
 BrandColor AccentColor(Accent a, bool lightTaskbar) {
     const BrandStyle& b = StyleOf(a);
