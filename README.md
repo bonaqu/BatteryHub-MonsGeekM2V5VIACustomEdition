@@ -5,11 +5,12 @@
 
 **Мониторинг аккумулятора клавиатуры через штатный ресивер 2,4 ГГц**
 
-[![Releases](https://img.shields.io/badge/Скачать-Releases-2563eb?style=flat-square&logo=github)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases)
+[![Releases](https://img.shields.io/badge/Download-Releases-2563eb?style=flat-square&logo=github)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases)
 [![Windows](https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases)
 [![Hardware](https://img.shields.io/badge/Hardware-tested%201%20device-15803d?style=flat-square)](#compatibility)
 [![Firmware](https://img.shields.io/badge/Firmware-custom%20QMK-d97706?style=flat-square)](#firmware)
 [![License](https://img.shields.io/badge/License-GPL--3.0-64748b?style=flat-square)](LICENSE)
+[![Build status](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./actions/workflows/build.yml/badge.svg)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./actions/workflows/build.yml)
 
 [Установка](#firmware) · [Приложение](#app) · [Восстановление](#recovery) · [Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases) · [Исходный проект](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)
 
@@ -399,7 +400,7 @@ RX: 08 00 07 64 4D 32 01 ...
 RESULT: 100% (last reported sample; freshness is not guaranteed).
 ~~~
 
-Your reported level can be different. The `M2` signature identifies the custom firmware. A signed-format `FF` battery byte means no sample; an unhandled command or missing signature does not establish support.
+Your reported level can be different. The `M2` signature identifies the custom firmware. A format-valid `FF` battery byte means no sample; an unhandled command or missing signature does not establish support.
 
 Open the diagnostic report:
 
@@ -431,6 +432,8 @@ Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V
 
 Download only from this fork. Packages may lack Windows Authenticode signing; the custom update manifest signature is a separate security mechanism and does not disable SmartScreen.
 
+**Portable version:** extract the whole ZIP to its own directory (do not launch the EXE from inside the archive). Exit any running BatteryHub instance and launch the extracted `BatteryHub.exe`. Portable use does not require installation, but it shares BatteryHub settings and history. Create a shortcut if desired.
+
 **Fresh installation:**
 
 1. Run the downloaded Setup. Select per-user or all-users installation (the latter may require administrator privileges).
@@ -440,11 +443,13 @@ Download only from this fork. Packages may lack Windows Authenticode signing; th
 **Replacing an existing upstream BatteryHub:**
 
 1. Do not uninstall the upstream version first if you need to retain its settings; its uninstaller may clear shared preferences.
-2. Close the old instance via **Exit**. Record its path from the shortcut or PowerShell:
+2. While the old instance is still running, record its path from the shortcut or PowerShell:
 
 ~~~powershell
 Get-Process BatteryHub -ErrorAction SilentlyContinue | Select-Object Id,Path
 ~~~
+
+After recording the path, close the old instance via **Exit**.
 
 3. Run our Setup using the **same installation scope** (per user or all users). It retains the upstream AppId, uses the registered installation directory and previous settings when detected, and checks that the running app has closed before replacement.
 4. Verify the destination matches the existing installation. For portable or nonstandard installations use the manual EXE replacement below. Launch BatteryHub from Start as usual.
@@ -537,7 +542,7 @@ Check the process path is the installed EXE, not the build directory. Start and 
 
 ### 3.4. Application updates
 
-A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Automatic checking and notifications are controlled by the app menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
+A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Automatic checking is controlled by the app menu; an available version is shown in that menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
 
 The owner's public key is now in the source; every future release manifest must be signed with the matching private key. Portable builds use the ZIP for manual upgrades. Keyboard firmware is never updated automatically.
 
@@ -987,6 +992,8 @@ notepad "$env:TEMP\MonsGeek-custom-battery-check.txt"
 
 Скачивайте файлы только из этого форка. Сборки могут не иметь подписи Windows Authenticode; цифровая подпись манифеста нашего обновления — отдельная проверка, она не отключает SmartScreen.
 
+**Портативная версия:** распакуйте весь ZIP в отдельную папку (не запускайте EXE прямо из архива). Закройте уже запущенный BatteryHub и откройте извлечённый `BatteryHub.exe`. При необходимости закрепите ярлык самостоятельно. Портативный режим не требует установки, но использует общие настройки и историю BatteryHub.
+
 **Чистая установка:**
 
 1. Запустите скачанный Setup. Выберите установку для своего пользователя или всех пользователей (последняя может потребовать права администратора).
@@ -996,11 +1003,13 @@ notepad "$env:TEMP\MonsGeek-custom-battery-check.txt"
 **Если оригинальный BatteryHub уже установлен:**
 
 1. Не удаляйте его через старый деинсталлятор заранее — он может удалить общие настройки.
-2. Закройте старый экземпляр через меню **Выход**. Запишите его путь через свойства ярлыка или PowerShell:
+2. Пока старый экземпляр работает, запишите его путь через свойства ярлыка или PowerShell:
 
 ~~~powershell
 Get-Process BatteryHub -ErrorAction SilentlyContinue | Select-Object Id,Path
 ~~~
+
+После записи пути закройте старый экземпляр через меню **Выход**.
 
 3. Запустите наш Setup **в том же режиме установки** (для пользователя или всех пользователей). Он сохраняет AppId оригинала, использует зарегистрированную папку и предыдущие параметры, если они обнаружены, и проверяет закрытие работающего процесса перед заменой.
 4. Проверьте, что путь установки соответствует прежней программе; при нестандартной или портативной установке используйте ручную замену EXE ниже. После установки запускайте BatteryHub через «Пуск» как обычно.
@@ -1093,7 +1102,7 @@ Get-Process BatteryHub | Select-Object Id,Path
 
 ### 3.4. Обновления программы
 
-Релизная сборка `CHANNEL=custom` проверяет только [Releases этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Уведомления и автоматическая проверка включаются в меню приложения. При наличии нового подписанного релиза установленная версия предлагает **Скачать и установить** с подтверждением. Неподписанный релиз не запускается встроенным апдейтером: доступна его страница для ручного скачивания.
+Релизная сборка `CHANNEL=custom` проверяет только [Releases этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Автоматическая проверка включается в меню приложения; обнаруженная новая версия отображается в меню. При наличии нового подписанного релиза установленная версия предлагает **Скачать и установить** с подтверждением. Неподписанный релиз не запускается встроенным апдейтером: доступна его страница для ручного скачивания.
 
 Публичный ключ владельца добавлен в исходники; выпуск каждого следующего манифеста должен быть подписан этим ключом. Портативную копию обновляйте через ZIP. Прошивка клавиатуры никогда не обновляется автоматически.
 

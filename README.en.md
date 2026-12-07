@@ -368,7 +368,7 @@ RX: 08 00 07 64 4D 32 01 ...
 RESULT: 100% (last reported sample; freshness is not guaranteed).
 ~~~
 
-Your reported level can be different. The `M2` signature identifies the custom firmware. A signed-format `FF` battery byte means no sample; an unhandled command or missing signature does not establish support.
+Your reported level can be different. The `M2` signature identifies the custom firmware. A format-valid `FF` battery byte means no sample; an unhandled command or missing signature does not establish support.
 
 Open the diagnostic report:
 
@@ -400,6 +400,8 @@ Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V
 
 Download only from this fork. Packages may lack Windows Authenticode signing; the custom update manifest signature is a separate security mechanism and does not disable SmartScreen.
 
+**Portable version:** extract the whole ZIP to its own directory (do not launch the EXE from inside the archive). Exit any running BatteryHub instance and launch the extracted `BatteryHub.exe`. Portable use does not require installation, but it shares BatteryHub settings and history. Create a shortcut if desired.
+
 **Fresh installation:**
 
 1. Run the downloaded Setup. Select per-user or all-users installation (the latter may require administrator privileges).
@@ -409,11 +411,13 @@ Download only from this fork. Packages may lack Windows Authenticode signing; th
 **Replacing an existing upstream BatteryHub:**
 
 1. Do not uninstall the upstream version first if you need to retain its settings; its uninstaller may clear shared preferences.
-2. Close the old instance via **Exit**. Record its path from the shortcut or PowerShell:
+2. While the old instance is still running, record its path from the shortcut or PowerShell:
 
 ~~~powershell
 Get-Process BatteryHub -ErrorAction SilentlyContinue | Select-Object Id,Path
 ~~~
+
+After recording the path, close the old instance via **Exit**.
 
 3. Run our Setup using the **same installation scope** (per user or all users). It retains the upstream AppId, uses the registered installation directory and previous settings when detected, and checks that the running app has closed before replacement.
 4. Verify the destination matches the existing installation. For portable or nonstandard installations use the manual EXE replacement below. Launch BatteryHub from Start as usual.
@@ -506,7 +510,7 @@ Check the process path is the installed EXE, not the build directory. Start and 
 
 ### 3.4. Application updates
 
-A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Automatic checking and notifications are controlled by the app menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
+A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Automatic checking is controlled by the app menu; an available version is shown in that menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
 
 The owner's public key is now in the source; every future release manifest must be signed with the matching private key. Portable builds use the ZIP for manual upgrades. Keyboard firmware is never updated automatically.
 
