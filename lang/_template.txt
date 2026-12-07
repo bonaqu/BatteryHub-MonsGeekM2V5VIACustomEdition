@@ -394,4 +394,10 @@ docked, Astro Command Center =
 {mv} mV, level {level} = 
 ~{count}d = 
 ~{count}h = 
-~{rate}%/day = 
+~{rate}%/day =
+
+# Adaptive polling and freshness
+Last receiver response: {age} = 
+Polling deferred to save power = 
+Receiver sample age unknown = 
+Last known value = 

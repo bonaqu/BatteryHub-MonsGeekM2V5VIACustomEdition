@@ -380,3 +380,9 @@ R = П
 case = футляр
 Unknown device = Неизвестное устройство
 Wireless keyboard = Беспроводная клавиатура
+
+# Adaptive polling and freshness
+Last receiver response: {age} = Последний ответ ресивера: {age}
+Polling deferred to save power = Опрос отложен для экономии энергии
+Receiver sample age unknown = Возраст показания ресивера неизвестен
+Last known value = Последнее известное значение

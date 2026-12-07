@@ -37,6 +37,7 @@
 #include "reading_freshness.h"
 #include "status_json.h"
 #include "refresh_policy.h"
+#include "adaptive_poll.h"
 #include "memory_trim.h"
 #include "report.h"
 #include "rename_dialog.h"
@@ -138,6 +139,8 @@ bool g_farLeft = false;      // widget at the left end of the taskbar instead of
 bool g_beforeApps = false;   // widget just left of the taskbar apps (menu option, PR #760)
 bool g_keepMouseLastKnown = false;  // with "Hide last known", still show mice (menu option, PR #1422)
 bool g_brandColors = false;  // off by default; known brands get their color (Razer green, Logitech blue, ...)
+std::atomic<bool> g_adaptivePolling{true};
+std::atomic<DWORD> g_effectivePollMs{60 * 1000};
 std::atomic<DWORD> g_pollIntervalMs{ 60 * 1000 };  // set from the menu, read by the worker thread
 bool g_trackSince = false, g_trackAwake = false, g_trackEmpty = false;  // "Battery tracking" menu, off by default
 bool g_demo = false;         // --demo (see DemoDevices)
@@ -402,7 +405,7 @@ bool IsEntryHidden(const TrayEntry& e) {
     if (g_showDisconnectedDevices && !e.st.connected) return false;
     // A mouse sleeps between uses; its last level stays useful (PR #1422, opt-in).
     if (g_hideLastKnown && g_keepMouseLastKnown && e.st.kind == DeviceKind::Mouse && e.lastPct >= 0) return false;
-    return g_hideLastKnown && (e.st.asleep || (e.st.percent < 0 && e.lastPct >= 0));
+    return g_hideLastKnown && (e.st.asleep || e.st.cachedReading || (e.st.percent < 0 && e.lastPct >= 0));
 }
 
 bool ShouldDim(const DeviceStatus& s) {
@@ -410,7 +413,7 @@ bool ShouldDim(const DeviceStatus& s) {
     if (!s.connected) return true;
     // A sleeping device has no fresh reading: keep the last one, optionally at full brightness.
     if (s.asleep && !g_dimSleeping) return false;
-    return s.percent < 0;
+    return s.percent < 0 || s.cachedReading || s.pollDeferred;
 }
 
 bool LoadBoolSetting(const wchar_t* name, bool defaultVal) {
@@ -739,8 +742,10 @@ std::wstring FreshnessText(const TrayEntry& e) {
                      : age < 60 ? TF(L"{count} min ago", { { L"count", std::to_wstring(age) } })
                      : age < 1440 ? TF(L"{count} h ago", { { L"count", std::to_wstring(age / 60) } })
                                   : TF(L"{count} d ago", { { L"count", std::to_wstring(age / 1440) } });
-    switch (reading_freshness::Classify(e.lastReadingTick, now, g_pollIntervalMs)) {
-        case reading_freshness::State::Fresh: return TF(L"Last reading: {age}", { { L"age", ago } });
+    switch (reading_freshness::Assess(e.st, e.lastReadingTick, now, g_pollIntervalMs, (unsigned)e.missStreak)) {
+        case reading_freshness::State::Fresh: return e.st.sampleAgeUnknown
+            ? TF(L"Last receiver response: {age}", { { L"age", ago } })
+            : TF(L"Last reading: {age}", { { L"age", ago } });
         case reading_freshness::State::Delayed: return TF(L"Delayed reading: {age}", { { L"age", ago } });
         case reading_freshness::State::Stale: return TF(L"Stale reading: {age}", { { L"age", ago } });
         default: return L"";
@@ -748,8 +753,9 @@ std::wstring FreshnessText(const TrayEntry& e) {
 }
 
 bool IsStale(const TrayEntry& e) {
-    return reading_freshness::Classify(e.lastReadingTick, GetTickCount64(), g_pollIntervalMs) ==
-           reading_freshness::State::Stale;
+    const auto state = reading_freshness::Assess(e.st, e.lastReadingTick, GetTickCount64(), g_pollIntervalMs, (unsigned)e.missStreak);
+    if (e.st.asleep && !g_dimSleeping) return false;
+    return state == reading_freshness::State::Stale || state == reading_freshness::State::Delayed;
 }
 
 std::wstring StatusText(const TrayEntry& e) {
@@ -761,7 +767,7 @@ std::wstring StatusText(const TrayEntry& e) {
     }
     std::wstring t;
     if (!s.levelText.empty() && s.percent >= 0) t = T(s.levelText);
-    else if (s.percent >= 0) t = std::to_wstring(s.percent) + L"%";
+    else if (s.percent >= 0 && !s.cachedReading && !s.asleep) t = std::to_wstring(s.percent) + L"%";
     else if (e.lastPct >= 0) t = TF(L"{percent}% (last known)", { { L"percent", std::to_wstring(e.lastPct) } });
     else t = T(L"unknown");
     if (!s.detail.empty() && s.percent >= 0) t += L" (" + i18n::DeviceDetail(s.detail) + L")";
@@ -782,6 +788,8 @@ std::wstring StatusText(const TrayEntry& e) {
         if (!left.empty()) t += L", " + TF(L"{time} to empty", { { L"time", left } });
     }
     if (e.lastReadingTick) t += L", " + FreshnessText(e);
+    if (s.pollDeferred) t += L", " + std::wstring(T(L"Polling deferred to save power"));
+    if (s.sampleAgeUnknown) t += L", " + std::wstring(T(L"Receiver sample age unknown"));
     return t;
 }
 
@@ -1001,7 +1009,7 @@ void UpdateWidget() {
             for (const auto& p : parts) it.status += (it.status.empty() ? L"" : L", ") + p;
             if (!it.status.empty()) it.status[0] = towupper(it.status[0]);
         }
-        if (!offline && !e->st.charging) {
+        if (!offline && !e->st.charging && reading_freshness::Confirmed(e->st) && !IsStale(*e)) {
             it.hoursLeft = battery_history::HoursRemaining(e->st.key);
             it.hoursLeftText = battery_history::RemainingText(e->st.key);
             if (it.hoursLeft < 0) {  // not enough for the estimate yet: a rough one, marked as approximate
@@ -1011,7 +1019,11 @@ void UpdateWidget() {
             }
             if (!it.hoursLeftText.empty()) it.info.push_back(std::wstring(T(L"Estimated time to empty")) + L": " + it.hoursLeftText);
         }
+        if (e->lastReadingTick) it.info.push_back(FreshnessText(*e));
+        if (e->st.pollDeferred) it.info.push_back(T(L"Polling deferred to save power"));
+        if (e->st.sampleAgeUnknown) it.info.push_back(T(L"Receiver sample age unknown"));
         if (!e->st.via.empty() && e->st.via != L"demo") it.info.push_back(T(e->st.via));
+        if (it.dim && !offline && it.percent >= 0) it.info.push_back(T(L"Last known value"));
         if (g_hoverChart && g_recordHistory)
             for (const auto& pt : battery_history::Recent(e->st.key, 24)) it.trend.push_back({ pt.secondsAgo, pt.percent });
         items.push_back(it);
@@ -1034,8 +1046,8 @@ StatusDevice ToStatus(const DeviceStatus& s, int lastPct) {
     d.detail = s.detail;
     d.levelText = s.levelText;
     d.kind = s.kind;
-    d.percent = s.percent;
-    d.lastPct = lastPct;
+    d.percent = s.cachedReading || s.pollDeferred || s.asleep || !s.connected ? -1 : s.percent;
+    d.lastPct = lastPct >= 0 ? lastPct : s.percent;
     d.millivolts = s.millivolts;
     d.charging = s.charging;
     d.asleep = s.asleep;
@@ -1062,7 +1074,7 @@ std::map<std::wstring, IdleReading> g_idlePct;
 constexpr ULONGLONG kIdlePctMaxAgeMs = 12ull * 60 * 60 * 1000;
 
 void SmoothCharging(DeviceStatus& s) {
-    if (s.percent < 0 || s.name.empty() || s.name.find(L"wireless device") != std::wstring::npos) return;
+    if (!reading_freshness::Confirmed(s) || s.name.empty() || s.name.find(L"wireless device") != std::wstring::npos) return;
     ULONGLONG now = GetTickCount64();
     if (!s.charging) {
         g_idlePct[s.name] = { s.percent, now };
@@ -1072,6 +1084,7 @@ void SmoothCharging(DeviceStatus& s) {
     if (it == g_idlePct.end() || now - it->second.at > kIdlePctMaxAgeMs) return;
     if (s.percent < it->second.pct) {
         s.percent = it->second.pct;
+        s.cachedReading = true;
         s.levelText.clear();
     } else {
         g_idlePct.erase(it);  // caught up: the device's own reading is trusted again
@@ -1079,7 +1092,6 @@ void SmoothCharging(DeviceStatus& s) {
 }
 
 void OnResults(std::vector<DeviceStatus>& results) {
-    if (dashboard::IsOpen()) dashboard::UpdateDevices(results, battery_history::GetStore());
     g_unsupported.clear();
     results.erase(std::remove_if(results.begin(), results.end(), [](const DeviceStatus& s) {
                       if (s.unsupported) g_unsupported.push_back(s.name);
@@ -1093,13 +1105,19 @@ void OnResults(std::vector<DeviceStatus>& results) {
     for (auto& s : results) {
         auto& e = g_entries[s.key];
         if (!e.uid) e.uid = StableId(s.key);
-        const int previousPercent = e.st.connected && !e.st.asleep ? e.st.percent : -1;  // the last fresh reading
+        const int previousPercent = reading_freshness::Confirmed(e.st) ? e.st.percent : -1;
+        const bool measured = reading_freshness::Confirmed(s);
         e.st = s;
-        if (s.percent >= 0) e.lastPct = s.percent;
-        if (reading_freshness::Confirmed(s.percent, s.connected, s.asleep)) e.lastReadingTick = GetTickCount64();
-        e.lastSeen = GetTickCount64();
-        e.missStreak = 0;
+        if (measured) {
+            e.lastPct = s.percent;
+            e.lastReadingTick = tick;
+            e.missStreak = 0;
+        } else if (!s.pollDeferred && e.lastReadingTick) {
+            e.missStreak = std::min(100, e.missStreak + 1);
+        }
+        if (!s.pollDeferred) e.lastSeen = tick;
         seen[s.key] = true;
+        if (s.pollDeferred || s.cachedReading) { ApplyEntry(e); continue; }
         // Evaluate even in widget mode: ApplyEntry only manages tray icons.
         // Alert latches are kept by stable device key even if the driver briefly stops reporting it.
         alerts::LowLatch& latch = g_alertLatches[s.key];
@@ -1109,9 +1127,9 @@ void OnResults(std::vector<DeviceStatus>& results) {
         bool notify = low != alerts::LowAlert::None;
         if (g_alertLatches.size() > 256) g_alertLatches.erase(g_alertLatches.begin());
         bool charged = g_chargedAlert && !IsHidden(s.key) && alerts::ShouldNotifyCharged(s, previousPercent, e.chargedWarned);
-        if (g_recordHistory && s.connected && !s.asleep && s.percent >= 0)
+        if (g_recordHistory && measured)
             battery_history::Observe(s.key, s.percent, s.charging);
-        if (g_recordHistory && !g_demo) battery_intelligence::ObserveDevice(s, (int64_t)time(nullptr));  // charging sessions (PR #3946)
+        if (g_recordHistory && !g_demo && (measured || !s.connected)) battery_intelligence::ObserveDevice(s, (int64_t)time(nullptr));  // charging sessions (PR #3946)
         bool limit = !IsHidden(s.key) && alerts::ShouldNotifyChargeLimit(s, g_chargeLimit, previousPercent, e.limitWarned);
         if (s.connected && !s.asleep) charge::Observe(e.charge, s.charging, s.percent, (int64_t)time(nullptr));
         bool shortRuntime = false;
@@ -1138,7 +1156,7 @@ void OnResults(std::vector<DeviceStatus>& results) {
     // has an entry from its receiver, which stops answering then. Generic names are not matched.
     std::set<std::wstring> liveNames;
     for (auto& s : results)
-        if (s.connected && !s.asleep && s.percent >= 0 && s.name.find(L"wireless device") == std::wstring::npos)
+        if (reading_freshness::Confirmed(s) && s.name.find(L"wireless device") == std::wstring::npos)
             liveNames.insert(s.name);
     for (auto it = g_entries.begin(); it != g_entries.end();) {
         auto& e = it->second;
@@ -1152,9 +1170,10 @@ void OnResults(std::vector<DeviceStatus>& results) {
         if (inGrace) {
             // One missed answer is usually a receiver busy with input reports, not a sleeping device:
             // keep the value solid and only dim it from the second missed poll on (PR #303).
+            e.st.cachedReading = true;
             if (++e.missStreak >= 2) {
                 e.st.percent = -1;
-                e.st.asleep = true;
+                // Silence alone does not establish sleep.
             }
             ApplyEntry(e);
         }
@@ -1165,6 +1184,11 @@ void OnResults(std::vector<DeviceStatus>& results) {
         } else {
             ++it;
         }
+    }
+    if (dashboard::IsOpen()) {
+        std::vector<DeviceStatus> live;
+        for (const auto& [key, e] : g_entries) live.push_back(e.st);
+        dashboard::UpdateDevices(live, battery_history::GetStore());
     }
     Reconcile();  // react to the new device list now, not at the next timer tick
     UpdatePlaceholder();
@@ -2240,28 +2264,33 @@ void RequestMonitor(refresh_policy::Mode mode, std::set<std::wstring> keys) {
 // A receiver busy with input reports can miss a single status query. One quick re-read is much cheaper
 // than dimming the readout for a whole interval, so a poll with a device missing or without a level is
 // repeated once and both results are merged, the fresher reading winning (PR #303).
-std::vector<DeviceStatus> PollWithRetry() {
-    std::vector<DeviceStatus> first = PollAllDevices();
-    bool incomplete = first.empty();
-    for (const auto& s : first)
-        if (s.connected && !s.asleep && s.percent < 0 && s.levelText.empty()) incomplete = true;
-    long known = g_lastCount.load();
-    if (known > 0 && (long)first.size() < known) incomplete = true;
-    if (!incomplete || (first.empty() && known == 0)) {
-        g_lastCount = (long)first.size();
-        return first;
+std::vector<DeviceStatus> PollWithRetry(bool force, std::set<std::wstring>& previousActive) {
+    const bool adaptive = g_adaptivePolling.load();
+    const auto interval = g_pollIntervalMs.load();
+    auto first = PollAllDevices(adaptive, force, interval);
+    bool incomplete = adaptive ? adaptive_poll::NeedsRetry(previousActive, first) : first.empty();
+    const long known = g_lastCount.load();
+    if (!adaptive) {
+        for (const auto& s : first)
+            if (s.connected && !s.asleep && s.percent < 0 && s.levelText.empty()) incomplete = true;
+        if (known > 0 && (long)first.size() < known) incomplete = true;
+        if (first.empty() && known == 0) incomplete = false;
     }
-    if (WaitForSingleObject(g_stopEvt, 250) == WAIT_OBJECT_0) return first;
-    std::vector<DeviceStatus> second = PollAllDevices();
-    std::set<std::wstring> keys;
-    for (const auto& s : second) keys.insert(s.key);
-    for (const auto& s : first) {
-        if (keys.count(s.key)) continue;
-        second.push_back(s);
-        keys.insert(s.key);
+    if (incomplete && WaitForSingleObject(g_stopEvt, 250) != WAIT_OBJECT_0) {
+        // Retry only once. Do not let the retry bypass another receiver's idle backoff.
+        auto second = PollAllDevices(adaptive, false, interval);
+        std::set<std::wstring> keys;
+        for (const auto& s : second) keys.insert(s.key);
+        for (const auto& s : first) {
+            if (!keys.insert(s.key).second) continue;
+            // A carried answer was observed during this same poll, not read from a previous cycle.
+            second.push_back(s);
+        }
+        first = std::move(second);
     }
-    g_lastCount = (long)second.size();
-    return second;
+    g_lastCount = (long)first.size();
+    previousActive = adaptive_poll::ActiveKeys(first);
+    return first;
 }
 
 // --trace: one line per poll, so "the readout blinks" reports can be checked against what the
@@ -2284,6 +2313,9 @@ void TracePoll(const std::vector<DeviceStatus>& v) {
 DWORD WINAPI Worker(LPVOID) {
     refresh_policy::Monitor monitor;
     monitor.BeginStartup();
+    adaptive_poll::IdlePolicy idle;
+    std::set<std::wstring> previousActive;
+    bool force = true;
     HANDLE events[2] = { g_stopEvt, g_refreshEvt };
     for (;;) {
         AcquireSRWLockExclusive(&g_monitorLock);
@@ -2294,12 +2326,20 @@ DWORD WINAPI Worker(LPVOID) {
         if (request == refresh_policy::Mode::Resume) monitor.BeginResume(std::move(keys));
         else if (request == refresh_policy::Mode::Arrival) monitor.BeginArrival(std::move(keys));
 
-        auto* v = new std::vector<DeviceStatus>(g_demo ? DemoDevices() : PollWithRetry());
+        const auto interval = g_pollIntervalMs.load();
+        const bool immediate = force || monitor.Current() != refresh_policy::Mode::Idle;
+        if (immediate) idle.Reset();
+        auto* v = new std::vector<DeviceStatus>(g_demo ? DemoDevices() : PollWithRetry(immediate, previousActive));
         TracePoll(*v);
-        DWORD delay = monitor.DelayAfterPoll(*v, g_pollIntervalMs);
+        DWORD delay = monitor.DelayAfterPoll(*v, interval);
+        if (monitor.Current() == refresh_policy::Mode::Idle && g_adaptivePolling.load() && !g_demo)
+            delay = static_cast<DWORD>(idle.Observe(*v, interval));
+        else idle.Reset();
+        g_effectivePollMs = delay;
         if (!PostMessageW(g_hwnd, WM_RESULTS, 0, (LPARAM)v)) delete v;
         DWORD wait = WaitForMultipleObjects(2, events, FALSE, delay);
-        if (wait == WAIT_OBJECT_0) return 0;
+        if (wait == WAIT_OBJECT_0 || wait == WAIT_FAILED) return 0;
+        force = wait == WAIT_OBJECT_0 + 1;
         monitor.OnWaitFinished(wait == WAIT_TIMEOUT);
     }
 }
@@ -2734,6 +2774,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     widget::SetMakeRoom(g_makeRoom);
     g_farLeft = LoadFarLeft();
     g_pollIntervalMs = LoadPollSeconds() * 1000;
+    g_effectivePollMs = g_pollIntervalMs.load();
+    g_adaptivePolling = LoadBoolSetting(L"AdaptivePolling", true);
     g_showPercentSign = LoadShowPercentSign();
     widget::SetShowPercentSign(g_showPercentSign);
     g_connectionIcons = LoadConnectionIcons();
