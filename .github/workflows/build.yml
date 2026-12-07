@@ -36,6 +36,10 @@ jobs:
           "WB_CHANNEL=custom" >> $env:GITHUB_ENV
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      - name: Validate Russian UI catalog and source-language coverage
+        shell: pwsh
+        run: python scripts/check-localization.py
+
       - name: Test release signing scripts (temporary test key only)
         shell: pwsh
         run: |
@@ -120,4 +124,4 @@ jobs:
             echo "Tag already exists without a release. Review its target manually."
             exit 1
           fi
-          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "BatteryHub MonsGeek Custom Edition $VERSION" --notes "Unofficial experimental build for the MonsGeek M2 V5 VIA US ANSI with the separately built custom keyboard firmware. Read README.md or README.ru.md before flashing. Firmware modification and recovery are at your own risk. No automatic flashing. Update checks use this fork only; installation requires a separately signed release manifest. The original owner-tested driver displayed battery levels and discharge dynamics on one real keyboard. Version 0.1.1 adds clear Custom Edition identification and Linux build fixes; its CI also verifies the previous release signature and installer migration. Real-keyboard GUI and end-to-end in-app update still require a hardware smoke test. / Неофициальная экспериментальная сборка. Инструкция и предупреждения — в README.ru.md. Прошивка клавиатуры только на свой риск."
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "BatteryHub MonsGeek Custom Edition $VERSION" --notes "Unofficial experimental build for the MonsGeek M2 V5 VIA US ANSI with the separately built custom keyboard firmware. Read README.md or README.ru.md before flashing. Firmware modification and recovery are at your own risk. No automatic flashing. Update checks use this fork only; installation requires a separately signed release manifest. The original owner-tested driver displayed battery levels and discharge dynamics on one real keyboard. Version 0.1.1 adds complete built-in Russian UI translations for the audited Windows interface, language-switch refresh, edition identification and Linux build fixes. CI also verifies the previous release signature and installer migration. Real-keyboard GUI and end-to-end in-app update still require a hardware smoke test. / Неофициальная экспериментальная сборка. Инструкция и предупреждения — в README.ru.md. Прошивка клавиатуры только на свой риск."

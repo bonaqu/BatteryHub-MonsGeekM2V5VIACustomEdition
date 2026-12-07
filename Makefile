@@ -34,7 +34,7 @@ build/app_res.o: res/app.rc res/app.manifest res/app.ico res/app_light.ico res/f
 clean:
 	rm -rf build BatteryHub.exe
 
-test: test-update-core test-update-win test-update-signature
+test: test-update-core test-update-win test-update-signature test-i18n
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) tests/monsgeek_m2_driver_test.cpp -o build/monsgeek_m2_driver_test.exe
 	./build/monsgeek_m2_driver_test.exe
@@ -215,6 +215,11 @@ test-update-win: build/version.h build/app_res.o
 	    -o build/update_win_test.exe -lwinhttp -lbcrypt -lcomctl32 -lversion -lole32
 	./build/update_win_test.exe
 
+test-i18n: build/app_res.o
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -finput-charset=UTF-8 -UNDEBUG tests/i18n_test.cpp build/app_res.o -o build/i18n_test.exe -lshell32 -lole32
+	./build/i18n_test.exe
+
 FORCE:
 
-.PHONY: clean test test-update-core test-update-win test-update-signature FORCE
+.PHONY: clean test test-update-core test-update-win test-update-signature test-i18n FORCE

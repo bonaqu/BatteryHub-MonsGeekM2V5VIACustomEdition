@@ -17,6 +17,9 @@ jobs:
       # Actions are pinned to exact commits so a moved tag cannot swap in different code.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Validate Windows localization catalog
+        run: python3 scripts/check-localization.py
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
