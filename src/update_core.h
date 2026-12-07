@@ -4,7 +4,8 @@
 
 namespace updates {
 constexpr std::uint64_t MaxDownloadBytes = 100ULL * 1024 * 1024;
-constexpr const char* Repository = "krisgfx9/Wireless-Device-Battery-Monitor";
+constexpr const char* Repository = "bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd.";
+constexpr const char* ReleaseTagPrefix = "monsgeek-v";
 
 struct Version {
     unsigned major = 0, minor = 0, patch = 0;
@@ -12,6 +13,8 @@ struct Version {
 bool ParseVersion(const std::string& text, Version& out);
 bool Newer(const Version& candidate, const Version& current);
 std::string VersionText(const Version& version);
+bool ParseReleaseTag(const std::string& tag, Version& out);
+std::string SetupName(const Version& version);
 
 struct ReleaseInfo {
     Version version;
@@ -28,6 +31,8 @@ struct ReleaseInfo {
 };
 enum class ReleaseResult { Invalid, NoUpdate, Available };
 ReleaseResult ParseRelease(const std::string& json, const Version& current, ReleaseInfo& out);
+// Bounded GitHub release list includes our prereleases; unrelated tags are ignored.
+ReleaseResult ParseReleaseList(const std::string& json, const Version& current, ReleaseInfo& out);
 bool ValidDigest(const std::string& digest, std::string& hex);
 bool AllowedDownloadUrl(const std::wstring& url);
 struct CheckSchedule {

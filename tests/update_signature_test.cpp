@@ -1,6 +1,7 @@
 // Release signature checks against a real signature from scripts/sign-release.ps1, made with a
 // throwaway test key (not the release key) over the list below.
 #include "../src/update_signature.h"
+#include "../src/update_public_key.h"
 
 #include <cassert>
 #include <cstdio>
@@ -40,8 +41,13 @@ int main() {
     assert(!VerifySignature(std::string(MaxSumsBytes + 1, 'a'), signature, key));
     assert(!VerifySignature(sums, std::string(MaxSignatureBytes + 1, 'A'), key));
 
-    // The release key is configured, and a signature by any other key (this test key) is not a release.
-    assert(ReleaseKeyConfigured());
+    // A fork can ship update checks before its owner creates a key. Never trust the upstream key.
+    bool configured = false;
+    for (const char* releaseKey : ReleaseKeys) {
+        if (releaseKey && *releaseKey) configured = true;
+        assert(std::string(releaseKey) != "RUNTMSAAAABHVmMa+jOhQf2lyG+uIwvN9qe/NV1cjLaPUS4q24cZQYGYwwSZneuwZwXglzei+4JLyaXAzpUf48BywGB4SAA5");
+    }
+    assert(ReleaseKeyConfigured() == configured);
     assert(!VerifyReleaseSignature(sums, signature));
 
     // Hash lookup in the list.

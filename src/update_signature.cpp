@@ -6,8 +6,7 @@
 #include <bcrypt.h>
 #include <vector>
 
-static_assert(!WB_OFFICIAL_RELEASE || updates::ReleaseKeys[0][0] != '\0',
-              "Official builds need a release public key: run scripts/new-release-key.ps1");
+static_assert(!WB_OFFICIAL_RELEASE, "This fork must use CHANNEL=custom, not the upstream official channel.");
 
 namespace updates {
 namespace {

@@ -31,6 +31,19 @@ std::string VersionText(const Version& v) {
     return std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch);
 }
 
+bool ParseReleaseTag(const std::string& tag, Version& out) {
+    const std::string prefix = ReleaseTagPrefix;
+    Version v;
+    if (tag.compare(0, prefix.size(), prefix) != 0 ||
+        !ParseVersion(tag.substr(prefix.size()), v) || tag != prefix + VersionText(v)) return false;
+    out = v;
+    return true;
+}
+
+std::string SetupName(const Version& v) {
+    return "BatteryHub-MonsGeek-Setup-" + VersionText(v) + ".exe";
+}
+
 bool ValidDigest(const std::string& digest, std::string& hex) {
     hex.clear();
     if (digest.size() != 71 || digest.compare(0, 7, "sha256:") != 0) return false;
@@ -230,21 +243,19 @@ bool AssetSize(const Json& value, std::uint64_t& out) {
 }
 }
 
-ReleaseResult ParseRelease(const std::string& json, const Version& current, ReleaseInfo& out) {
+static ReleaseResult ParseReleaseObject(const Json& root, const Version& current, ReleaseInfo& out) {
     out = {};
-    Json root;
-    if (!Parser(json).Parse(root)) return ReleaseResult::Invalid;
     const Json* tag = root.Get("tag_name", Json::String);
     const Json* draft = root.Get("draft", Json::Boolean);
     const Json* pre = root.Get("prerelease", Json::Boolean);
     const Json* page = root.Get("html_url", Json::String);
     const Json* assets = root.Get("assets", Json::Array);
-    if (!tag || !draft || !pre || !page || !assets || !ParseVersion(tag->text, out.version)) return ReleaseResult::Invalid;
+    if (!tag || !draft || !pre || !page || !assets || !ParseReleaseTag(tag->text, out.version)) return ReleaseResult::Invalid;
     out.tag = tag->text;
     out.page = std::string("https://github.com/") + Repository + "/releases/tag/" + out.tag;
     if (out.page != page->text) { out = {}; return ReleaseResult::Invalid; }
-    if (draft->boolean || pre->boolean || !Newer(out.version, current)) { out = {}; return ReleaseResult::NoUpdate; }
-    std::string name = "BatteryHub-Setup-" + VersionText(out.version) + ".exe";
+    if (draft->boolean || !Newer(out.version, current)) { out = {}; return ReleaseResult::NoUpdate; }
+    std::string name = SetupName(out.version);
     std::string base = std::string("https://github.com/") + Repository + "/releases/download/" + out.tag + "/";
     unsigned matches = 0, sumsMatches = 0, signatureMatches = 0;
     for (const Json& asset : assets->array) {
@@ -285,5 +296,35 @@ ReleaseResult ParseRelease(const std::string& json, const Version& current, Rele
     if (sumsMatches != 1) { out.sumsUrl.clear(); out.sumsSize = 0; }
     if (signatureMatches != 1) { out.signatureUrl.clear(); out.signatureSize = 0; }
     return ReleaseResult::Available;
+}
+
+ReleaseResult ParseRelease(const std::string& json, const Version& current, ReleaseInfo& out) {
+    out = {};
+    Json root;
+    if (!Parser(json).Parse(root)) return ReleaseResult::Invalid;
+    return ParseReleaseObject(root, current, out);
+}
+
+ReleaseResult ParseReleaseList(const std::string& json, const Version& current, ReleaseInfo& out) {
+    out = {};
+    Json root;
+    if (!Parser(json).Parse(root) || root.type != Json::Array || root.array.size() > 20)
+        return ReleaseResult::Invalid;
+    std::map<std::string, bool> seen;
+    const std::string prefix = ReleaseTagPrefix;
+    ReleaseInfo best;
+    for (const Json& release : root.array) {
+        const Json* tag = release.Get("tag_name", Json::String);
+        if (!tag) return ReleaseResult::Invalid;
+        if (tag->text.compare(0, prefix.size(), prefix) != 0) continue;
+        if (!seen.emplace(tag->text, true).second) return ReleaseResult::Invalid;
+        ReleaseInfo candidate;
+        auto state = ParseReleaseObject(release, current, candidate);
+        if (state == ReleaseResult::Invalid) return state;
+        if (state == ReleaseResult::Available && (best.tag.empty() || Newer(candidate.version, best.version)))
+            best = std::move(candidate);
+    }
+    out = std::move(best);
+    return out.tag.empty() ? ReleaseResult::NoUpdate : ReleaseResult::Available;
 }
 }
