@@ -78,7 +78,7 @@ jobs:
 
   release:
     needs: build
-    if: github.repository == 'bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd.' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.repository_id == '1487094404' && github.repository == 'bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write

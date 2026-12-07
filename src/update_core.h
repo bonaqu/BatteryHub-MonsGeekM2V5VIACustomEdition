@@ -4,7 +4,7 @@
 
 namespace updates {
 constexpr std::uint64_t MaxDownloadBytes = 100ULL * 1024 * 1024;
-constexpr const char* Repository = "bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd.";
+constexpr const char* Repository = "bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd";
 constexpr const char* ReleaseTagPrefix = "monsgeek-v";
 
 struct Version {

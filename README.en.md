@@ -143,7 +143,7 @@ cd /d/MonsGeekBatteryWork
 Download the custom app fork (containing the patch) and the manufacturer's firmware source:
 
 ~~~bash
-git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd..git BatteryHub-MonsGeek
+git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd.git BatteryHub-MonsGeek
 git clone --branch wireless https://github.com/MonsGeek/qmk_firmware.git
 ~~~
 
@@ -389,7 +389,7 @@ Observe ordinary battery discharge rather than deliberately discharging to shutd
 
 ### 3.1. Install a release package (recommended after flashing)
 
-Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases), choose a published `monsgeek-v…` release, and expand **Assets**. If no release has been published, build from source below; the upstream BatteryHub installer alone does not support this custom protocol.
+Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases), choose a published `monsgeek-v…` release, and expand **Assets**. If no release has been published, build from source below; the upstream BatteryHub installer alone does not support this custom protocol.
 
 | Release asset | Purpose |
 |---|---|
@@ -510,7 +510,7 @@ Check the process path is the installed EXE, not the build directory. Start and 
 
 ### 3.4. Application updates
 
-A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Automatic checking is controlled by the app menu; an available version is shown in that menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
+A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases). Automatic checking is controlled by the app menu; an available version is shown in that menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
 
 The owner's public key is now in the source; every future release manifest must be signed with the matching private key. Portable builds use the ZIP for manual upgrades. Keyboard firmware is never updated automatically.
 
@@ -552,4 +552,4 @@ The custom app is an independent fork, not a MonsGeek product and not a release 
 
 Modified by bonaqu, December 7, 2026. BatteryHub remains under [GPL-3.0](LICENSE); original notices and credits are retained. The firmware patch modifies [MonsGeek's QMK fork](https://github.com/MonsGeek/qmk_firmware/tree/1cdb8864a8d5155c529102fb2b1f3acd35ec844a), under its applicable GPL-2.0-or-later source terms. The original source and full revision are linked; the patch is separate from the desktop app. No proprietary vendor recovery binary or bundled vendor flasher is distributed here.
 
-Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek firmware contributors. Original features, supported-device list and attribution: [README.upstream.md](README.upstream.md). Report issues specific to this modification in [this fork](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./issues); do not assume upstream supports custom firmware.
+Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek firmware contributors. Original features, supported-device list and attribution: [README.upstream.md](README.upstream.md). Report issues specific to this modification in [this fork](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/issues); do not assume upstream supports custom firmware.
