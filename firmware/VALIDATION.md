@@ -19,6 +19,7 @@ Date / Дата: 2026-12-07. One owner-tested MonsGeek M2 V5 VIA Black Piano, US
 | File / Файл | Size, bytes | SHA-256 |
 |---|---:|---|
 | Unmodified QMK BIN | 64224 | 14c159b0017956506482f26bf92df76c8248a9a62cf736afa969c39e6d2a2e79 |
+| Unmodified QMK HEX | 180694 | 1549b69ba6bc418ee805a7f404ae14d07db762397a06c5f2a3958eb8f3bf9422 |
 | Modified QMK BIN | 64328 | 677b897fcaccd1c930a387586fc8d4491845141ee743bda9bb7a008ca8437728 |
 | Modified QMK HEX | 180993 | 33ecf22ac69333eb412044c5d4d010329839a27ffc0ea951bfd63e46c3351a5c |
 | Official vendor recovery HEX, m2_v5_m2_v5_us_via_v4_202512090952.hex | 193811 | e1cd465c90ed26a4b7253ec5a64e30585601d9a0ec08962ef99f87e54d2dbf4b |

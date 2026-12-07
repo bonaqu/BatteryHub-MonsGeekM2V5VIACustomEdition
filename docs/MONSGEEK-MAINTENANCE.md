@@ -57,9 +57,9 @@ On main, the custom Windows workflow builds and runs tests, creates a portable Z
 
 ## Independent signing / Собственная подпись релизов
 
-The original upstream public key is deliberately removed. A new clone starts with an empty trusted-key list: automatic release checks work, but no unsigned installer can be executed by the update mechanism. A custom build never queries the original release feed. Both the downloader and the elevated-install helper verify the independent signature, matching the version-specific installer hash and byte count.
+The original upstream public key is deliberately removed. The owner's independent public key was committed on 2026-12-07; new clones already contain it. Do not generate another key unless intentionally rotating it. No unsigned installer can be executed by the update mechanism. A custom build never queries the original release feed. Both the downloader and the elevated-install helper verify the independent signature, matching the version-specific installer hash and byte count.
 
-**One-time bootstrap (repository owner only, on a trusted Windows PC):**
+**Key bootstrap (already completed for this fork; repository owner only, on a trusted Windows PC, for initial setup or intentional key rotation):**
 
 1. Before producing the first public release, create a fresh clone of this fork.
 2. Run the following in PowerShell in that clone:
@@ -70,7 +70,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\new-release-ke
 
 3. Set a strong password locally. The private key is encrypted outside the repository at %USERPROFILE%\.batteryhub-monsgeek\release-key.wbk. Back it up securely. **Never send the private key or password to chat, GitHub or CI.**
 4. Commit/push only src/update_public_key.h (public key). The first installed build must include it. If a keyless build was installed, upgrade it manually once to a build carrying the key.
-5. Run the Custom Edition workflow on main. Download the new release's manifest and all files listed in it to an ordinary folder. Audit the source/build and asset checksums before signing. From the trusted clone:
+5. Run the Custom Edition workflow on main with publish enabled. Download the new release's manifest and all files listed in it to an ordinary folder. Audit the source/build and asset checksums before signing. From the trusted clone:
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\sign-release.ps1 -Version 0.1.0 -SumsFile "D:\release\SHA256SUMS.txt"
@@ -78,4 +78,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\sign-release.p
 
 The script verifies the local assets and requests explicit confirmation and the key password. Upload only SHA256SUMS.txt.sig to the matching release. Never reuse an upstream key, sign unknown binaries, or trust an altered manifest. For every new version repeat only the release audit/sign/upload step. The initial workflow publishes a prerelease; the release checker selects the highest newer valid monsgeek-v tag from the most recent 20 release records, including prereleases. Draft and unrelated tags are ignored; exact repository URLs and installer names are validated. Unsigned releases are announced but installable only by manual download. No unattended execution.
 
-**По-русски:** один раз создайте собственный ключ локально, передайте в репозиторий только открытый ключ (src/update_public_key.h). Закрытый ключ и пароль оставьте у себя. Для каждого нового релиза скачайте и проверьте перечисленные в SHA256SUMS.txt файлы, подпишите манифест скриптом sign-release.ps1 и добавьте к релизу только SHA256SUMS.txt.sig. Встроенный механизм выполнит проверку подписи и контрольной суммы и предложит установку с подтверждением. Пока ключ не настроен, работают проверка обновлений и переход на релиз, но автоматическое выполнение установщика заблокировано.
+**По-русски:** первый публичный ключ владельца уже добавлен. Не создавайте другой ключ без запланированной ротации. При начальной настройке нового форка один раз создают собственный ключ локально и передают только открытый ключ (src/update_public_key.h). Закрытый ключ и пароль оставьте у себя. Для каждого нового релиза скачайте и проверьте перечисленные в SHA256SUMS.txt файлы, подпишите манифест скриптом sign-release.ps1 и добавьте к релизу только SHA256SUMS.txt.sig. Встроенный механизм выполнит проверку подписи и контрольной суммы и предложит установку с подтверждением. Пока ключ не настроен, работают проверка обновлений и переход на релиз, но автоматическое выполнение установщика заблокировано.

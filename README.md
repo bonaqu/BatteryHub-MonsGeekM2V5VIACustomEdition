@@ -1,9 +1,37 @@
-# BatteryHub — MonsGeek M2 V5 VIA Custom Edition
+<div align="center">
 
-Русский по умолчанию · English available below / Английская версия — в раскрывающемся блоке.
+# BatteryHub
+### MonsGeek M2 V5 VIA · Custom Edition
+
+**Мониторинг аккумулятора клавиатуры через штатный ресивер 2,4 ГГц**
+
+[![Releases](https://img.shields.io/badge/Скачать-Releases-2563eb?style=flat-square&logo=github)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases)
+[![Windows](https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases)
+[![Hardware](https://img.shields.io/badge/Hardware-tested%201%20device-15803d?style=flat-square)](#compatibility)
+[![Firmware](https://img.shields.io/badge/Firmware-custom%20QMK-d97706?style=flat-square)](#firmware)
+[![License](https://img.shields.io/badge/License-GPL--3.0-64748b?style=flat-square)](LICENSE)
+
+[Установка](#firmware) · [Приложение](#app) · [Восстановление](#recovery) · [Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases) · [Исходный проект](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)
+
+</div>
+
+---
+
+| Реальная проверка / Hardware validation | Устройство / Device | Подключение / Connection |
+|:---:|:---:|:---:|
+| **100% → 98%** · 07.12.2026 | MonsGeek M2 V5 VIA US ANSI | **2.4 GHz** · 342D:E4D3 |
+
+> [!WARNING]
+> **Нужна кастомная прошивка клавиатуры.** Установка только приложения недостаточна. Прошивка на свой страх и риск; проверено на одном устройстве, не на всех ревизиях. / **Custom keyboard firmware required. Flash at your own risk.** Verified on one device; other hardware revisions are not established.
+
+<a id="language"></a>
+
+### 🌐 Язык / Language
+
+Откройте нужную строку ниже. Русский раздел раскрыт по умолчанию. / Click the language heading below; Russian is expanded by default. Both full guides are on this page.
 
 <details>
-<summary><b>🇬🇧 English — expand / collapse</b></summary>
+<summary><b>🇬🇧 &nbsp; ENGLISH &nbsp;·&nbsp; Full setup guide, click to expand</b></summary>
 
 An unofficial, open-source fork of [BatteryHub (Wireless Device Battery Monitor) by krisgfx9](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor). This edition adds battery monitoring for the **MonsGeek M2 V5 VIA US ANSI** wireless mechanical keyboard through its original **2.4 GHz USB receiver**, with a small custom QMK firmware modification.
 
@@ -11,6 +39,15 @@ An unofficial, open-source fork of [BatteryHub (Wireless Device Battery Monitor)
 
 > [!WARNING]
 > This is NOT an official MonsGeek or BatteryHub release. The keyboard feature requires experimental firmware; installing the application alone will NOT add battery monitoring on the original firmware. Flash at your own risk. A wrong firmware, hardware revision, power interruption or tool failure can make your keyboard unusable and may affect warranty or support. Recovery cannot be guaranteed. Do not flash a different keyboard, an ISO/UK version, or the older M2 QMK. Do not flash the USB receiver or radio-module firmware.
+
+## 🧭 Start here
+
+| Your situation | Go to |
+|---|---|
+| Keyboard still has stock firmware | [01 · Build](#en-firmware) → [02 · Flash](#en-flash) → [03 · Install](#en-app) |
+| Custom firmware already installed | [03 · Install BatteryHub](#en-app) |
+| Missing battery readings or VIA issues | [Troubleshooting and recovery](#en-recovery) |
+| Curious how it works | [Protocol and development](#en-protocol) |
 
 ## Quick navigation
 
@@ -24,7 +61,7 @@ An unofficial, open-source fork of [BatteryHub (Wireless Device Battery Monitor)
 
 <a id="en-compatibility"></a>
 
-## Compatibility and validation
+## ✅ Compatibility and validation
 
 | Item | Result |
 |---|---|
@@ -45,7 +82,7 @@ The desktop driver is deliberately restricted to the verified receiver collectio
 
 <a id="en-protocol"></a>
 
-## How it works
+## 🔬 How it works
 
 The stock firmware knows the battery level internally, but did not expose it through either battery query tested here:
 
@@ -74,121 +111,448 @@ See [driver](src/drivers/monsgeek_m2.cpp), [firmware patch](firmware/MonsGeek-M2
 
 <a id="en-firmware"></a>
 
-## Step 1 — Build the custom keyboard firmware (Windows)
+## 01 · Prepare and build the keyboard firmware
 
-Read the warning above first. Confirm the exact model and ANSI layout using the product label and manufacturer documentation. Do not proceed if uncertain.
+> [!IMPORTANT]
+> Build and flash the firmware **once**. If the tested modification is already installed and BatteryHub displays the keyboard's battery, skip to [desktop installation](#en-app). Updating BatteryHub does not require reflashing the keyboard.
 
-1. Download the original **M2 V5 VIA US ANSI** recovery firmware and the accompanying Toolbox from [MonsGeek's firmware instructions](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/). Keep the archive and extracted official HEX outside the build folder. The archive used in our test is M2 V5 VIA1209.zip; its firmware file is m2_v5_m2_v5_us_via_v4_202512090952.hex. Verify that your model and archive match; do not assume future vendor downloads are identical.
-2. Export your VIA keymap (Save + Load → Save Current Layout), if applicable. Keep a second keyboard available.
-3. Install [QMK MSYS](https://github.com/qmk/qmk_distro_msys/releases/latest). Open **QMK MSYS**, not PowerShell. Use an ordinary writable working directory. We tested GNU Make 4.4.1 and arm-none-eabi-gcc 15.2.0 with QMK 0.26.0.
-4. Clone this fork and the manufacturer's pinned firmware source. The build was based on the exact commit below, not an arbitrary current QMK version:
+### 1.1. Confirm the model and prepare recovery
+
+| Check | Where / how |
+|---|---|
+| Exact **M2 V5 VIA US ANSI** model | Product label and [manufacturer's product page](https://www.monsgeek.com/product/monsgeek-m2-v5-via-mechanical-keyboard/) |
+| ANSI, not ISO/UK | Confirm the actual layout and the matching US ANSI source |
+| Official recovery firmware | [MonsGeek instructions](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/) → **ANSI (US) Firmware → Download here** |
+| Recovery preparation | Reliable USB data cable, spare keyboard, stable power |
+
+1. Download and extract the original vendor archive into a separate directory, e.g. `D:\MonsGeek-recovery`. Our tested archive was `M2 V5 VIA1209.zip` and included `m2_v5_m2_v5_us_via_v4_202512090952.hex` and `qmk_toolbox_beta.exe`. Vendor downloads can change; confirm the exact revision.
+2. If you have customized VIA mappings or macros, export the layout via **Save + Load → Save Current Layout** outside the build folder.
+3. Do not start flashing yet. First prepare the toolchain and build both the unmodified and patched firmware.
+
+> [!CAUTION]
+> M2 QMK and M2 V5 VIA are different products even though both can be based on QMK. Never substitute another model's firmware or flash the receiver/radio module. DFU availability does not guarantee recovery.
+
+### 1.2. Install QMK MSYS
+
+**QMK MSYS** is the Windows build environment. **QMK Toolbox** is a separate application used to write the resulting firmware to a keyboard.
+
+1. Open the [official QMK MSYS releases](https://github.com/qmk/qmk_distro_msys/releases/latest).
+2. Expand **Assets** and download the stable Windows installer (`.exe`), not a Source code ZIP.
+3. Run the installer and complete its wizard. The default destination is fine. Our installation was at `D:\QMK_MSYS`; yours can differ.
+4. Finish and close the installer.
+
+Official guides: [QMK MSYS Getting Started](https://msys.qmk.fm/guide.html) and [QMK environment setup](https://docs.qmk.fm/newbs_getting_started). This procedure does not require Ubuntu or WSL.
+
+### 1.3. Open the QMK MSYS terminal
+
+1. Open Windows **Start**.
+2. Search for **QMK MSYS** and launch that shortcut.
+3. The shell should display `Welcome to QMK MSYS!` and a prompt ending in `$`.
+
+A prompt beginning with `PS C:\…>` belongs to PowerShell. Do not run these bash commands there. Run each command separately, copying the code only, not the prompt:
+
+~~~bash
+make --version
+arm-none-eabi-gcc --version
+git --version
+~~~
+
+You should see GNU Make, ARM GCC and Git version information. Our tested toolchain was GNU Make 4.4.1 and ARM GCC 15.2.0. If `make` is not recognized, check that QMK MSYS is open. If a tool is genuinely missing, resolve the installation using the official guides. For this keyboard we deliberately clone the vendor's exact source instead of building from an arbitrary upstream QMK checkout.
+
+### 1.4. Download the source and pin the tested revision
+
+Create a dedicated working directory. This example uses drive D. If you do not have D, use `mkdir -p ~/MonsGeekBatteryWork` and `cd ~/MonsGeekBatteryWork` instead.
+
+~~~bash
+mkdir -p /d/MonsGeekBatteryWork
+cd /d/MonsGeekBatteryWork
+~~~
+
+> [!TIP]
+> In QMK MSYS, `/d/MonsGeekBatteryWork` is `D:\MonsGeekBatteryWork` in Windows. Use `cygpath -w "$PWD"` to display the Windows path of your current folder.
+
+Download the custom app fork (containing the patch) and the manufacturer's firmware source:
 
 ~~~bash
 git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd..git BatteryHub-MonsGeek
-git clone --branch wireless --recurse-submodules https://github.com/MonsGeek/qmk_firmware.git
+git clone --branch wireless https://github.com/MonsGeek/qmk_firmware.git
+~~~
+
+If these folders already exist, do not delete or overwrite a modified checkout blindly. Use a separate clean copy.
+
+~~~bash
 cd qmk_firmware
 git checkout 1cdb8864a8d5155c529102fb2b1f3acd35ec844a
 git submodule update --init --recursive
+~~~
+
+Verify the downloaded revision:
+
+~~~bash
 git rev-parse HEAD
 git status --short --ignore-submodules=all
 git submodule status
-make --version
-arm-none-eabi-gcc --version
 ~~~
 
-Stop if the main source has unexpected edits or submodules are missing or at the wrong commit. Windows line-ending differences can mark submodules dirty; review rather than blindly resetting them.
+| Check | Expected |
+|---|---|
+| `git rev-parse HEAD` | `1cdb8864a8d5155c529102fb2b1f3acd35ec844a` |
+| `git status --short --ignore-submodules=all` | No unexpected tracked-source edits |
+| `git submodule status` | No missing, mismatched or conflicted submodule revisions |
 
-5. Build the unmodified source first, then save the local build (this is NOT a backup of the firmware actually installed on the keyboard).
+This commit is pinned because it was used for our tested firmware. Windows CRLF differences can mark submodules dirty; inspect them with `git submodule foreach 'git diff --ignore-cr-at-eol --stat'` if needed. Do not reset unrelated changes or flash unexplained results.
+
+<details>
+<summary><b>Expected directory layout</b></summary>
+
+~~~text
+D:\MonsGeekBatteryWork\
+  BatteryHub-MonsGeek\
+    firmware\
+      MonsGeek-M2-V5-QMK-battery-EXPERIMENTAL.patch
+    tools\
+      MonsGeek-custom-battery-check.py
+  qmk_firmware\
+    keyboards\
+    quantum\
+    lib\
+~~~
+
+The `.build` directory is generated inside `qmk_firmware` by the build.
+
+</details>
+
+### 1.5. Build the unmodified firmware
+
+Stay in QMK MSYS inside `qmk_firmware`:
 
 ~~~bash
 make monsgeek/m2_v5/m2_v5_us:via
-mkdir -p ../M2-V5-original
-cp -n .build/monsgeek_m2_v5_m2_v5_us_via.{bin,elf,hex,map} ../M2-V5-original/
-ls -lh ../M2-V5-original/
 ~~~
 
-Our original BIN was 64,224 bytes. Warnings about RGBLED_NUM, layout Y offset, and the deprecated Python CLI attribute were present in the manufacturer's unmodified build. A successful build alone does not establish flash compatibility.
+The build must finish successfully and generate `.elf`, `.bin` and `.hex` files. The relevant part of our log was:
 
-6. Apply the patch only after the clean build succeeds.
+~~~text
+Linking: .build/monsgeek_m2_v5_m2_v5_us_via.elf   [OK]
+Creating binary load file for flashing          [OK]
+Size after: 64224 bytes
+~~~
+
+<details>
+<summary><b>What about build warnings?</b></summary>
+
+The original vendor source already produced warnings about `RGBLED_NUM`, the 0.25 Y offset of `LAYOUT` and a deprecated Python `cli._subcommand` attribute. They did not prevent our baseline build.
+
+Do not change them blindly. Compilation/linking errors, new unexplained warnings or missing/incomplete binaries require investigation. A compiled BIN alone does not establish hardware compatibility.
+
+</details>
+
+Save the unmodified build outside the build directory before rebuilding:
+
+~~~bash
+mkdir -p ../M2-V5-original && cp -n .build/monsgeek_m2_v5_m2_v5_us_via.{bin,elf,hex,map} ../M2-V5-original/
+ls -lh ../M2-V5-original/
+sha256sum ../M2-V5-original/monsgeek_m2_v5_m2_v5_us_via.bin
+~~~
+
+There should be four files; copy the braces in the `cp` command too. This is a **locally built unmodified source backup**, not a dump of the original firmware installed on the keyboard. Use the vendor recovery file from step 1.1 for rollback.
+
+### 1.6. Apply the patch
+
+Remain inside `qmk_firmware`:
 
 ~~~bash
 PATCH="../BatteryHub-MonsGeek/firmware/MonsGeek-M2-V5-QMK-battery-EXPERIMENTAL.patch"
-git apply --check "$PATCH" && git apply "$PATCH"
+git apply --check "$PATCH" && echo "PATCH CHECK OK"
+~~~
+
+If you see `PATCH CHECK OK`, apply the patch:
+
+~~~bash
+git apply "$PATCH" && echo "PATCH APPLIED OK"
 git diff --stat --ignore-submodules=all
 git diff --check --ignore-submodules=all
+~~~
+
+Expected summary:
+
+~~~text
+4 files changed, 22 insertions(+)
+~~~
+
+`git diff --check` should be silent. If the preflight fails, stop rather than forcing the patch; it may already be applied or the revision may differ.
+
+### 1.7. Build and verify the custom firmware
+
+~~~bash
 make monsgeek/m2_v5/m2_v5_us:via
 sha256sum .build/monsgeek_m2_v5_m2_v5_us_via.bin
 ~~~
 
-The patch adds 22 lines across four source files. Our modified BIN was 64,328 bytes, 104 bytes larger than the unmodified build. Compare the output with [the reference hashes and validation](firmware/VALIDATION.md). Different compilers or build metadata can produce different bytes; a hash mismatch is not a reason to flash blindly. If there are new warnings, unexpected changes, or an unexplained difference, stop and investigate.
+| Reference | Unmodified | Custom |
+|---|---:|---:|
+| Tested BIN size | 64,224 B | 64,328 B |
+| Increase | — | +104 B |
+
+See the [full checksums and validation](firmware/VALIDATION.md). Toolchains, metadata and source changes can produce different hashes. Investigate any unexplained difference before flashing. Matching hashes do not establish another hardware revision's compatibility.
+
+Get the exact Windows path:
+
+~~~bash
+cygpath -w "$PWD/.build/monsgeek_m2_v5_m2_v5_us_via.bin"
+~~~
+
+With the example directory, it is `D:\MonsGeekBatteryWork\qmk_firmware\.build\monsgeek_m2_v5_m2_v5_us_via.bin`. This **new BIN** (not the baseline backup) is the file for Toolbox.
+
+---
 
 <a id="en-flash"></a>
 
-## Step 2 — Flash and verify (optional, at your own risk)
+## 02 · Flash and verify the keyboard
 
-- The factory firmware and manufacturer recovery instructions must be available before attempting this step.
-- Follow the [official instructions for this exact keyboard](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/) and [QMK WB32 DFU documentation](https://docs.qmk.fm/flashing.html). These instructions do not make a third-party build official or guaranteed safe.
-- Close BatteryHub and VIA. Connect the keyboard directly using a reliable data USB cable, unplug the receiver, set the switch under Caps Lock to the middle position and select wired mode. Open the vendor-supplied Toolbox with Auto-Flash off. Enter DFU using Fn + right Shift + Esc. The tested board reported WB32 DFU (WinUSB), 342D:DFA0. If the device does not match, stop.
-- Select the custom .build/monsgeek_m2_v5_m2_v5_us_via.bin **only after checking the exact board and build**. Flash manually and do not disconnect power. Follow the tool's success/error messages; Exit DFU after a successful flash if needed. If flashing fails, retain the log and avoid repeated blind attempts.
-- Confirm all normal keyboard functions over USB first, then over 2.4 GHz (unplug the cable and reconnect the receiver). Check Fn+Space battery LED indication and VIA configuration. A VIA definition-fetch error can be resolved using the manufacturer's own [V3 ANSI JSON and instructions](https://www.monsgeek.com/faq/how-to-connect-m2-v5-via-version-to-via/).
-- With BatteryHub and VIA closed, on Windows PowerShell run the following from the fork directory:
+> [!WARNING]
+> Continue only when the exact model, tested build, original recovery file and layout backup have been checked. Flash experimental firmware at your own risk.
+
+### 2.1. Connect the keyboard and enter DFU
+
+1. Close BatteryHub and VIA. Connect the keyboard directly using a reliable USB data cable. Unplug its wireless receiver.
+2. Put the switch under the Caps Lock key in the middle **USB** position (remove the keycap if necessary), as instructed by the vendor. Press <kbd>Fn</kbd> + <kbd>U</kbd> for wired mode.
+3. Launch `qmk_toolbox_beta.exe` from the vendor recovery archive. If a driver is needed, follow the vendor/QMK WB32 DFU instructions.
+4. Make sure **Auto-Flash is off**. Press <kbd>Fn</kbd> + <kbd>Right Shift</kbd> + <kbd>Esc</kbd> (use the right Shift).
+5. Verify the Toolbox log:
+
+~~~text
+WB32 DFU device connected (WinUSB): ... WB Device in DFU Mode (342D:DFA0:0100)
+~~~
+
+| Toolbox field | Action |
+|---|---|
+| MCU (AVR only) | Leave it alone; the board uses WB32 |
+| Auto-Flash | Off |
+| Flash | Do not click until the correct file is selected |
+
+If DFU is not detected, stop rather than flashing an unknown device. Consult [MonsGeek's exact-model instructions](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/) and [QMK WB32 DFU documentation](https://docs.qmk.fm/flashing.html). Before writing, **Exit DFU** can leave the bootloader.
+
+### 2.2. Write the custom BIN
+
+1. In Toolbox, click **Open** and select the new `monsgeek_m2_v5_m2_v5_us_via.bin` from step 1.7. Confirm its path, model and size. Do not select the patch file.
+2. Click **Flash** manually. Do not disconnect the cable or interrupt power during writing.
+3. Our successful hardware log contained:
+
+~~~text
+Download block start address: 0x08000000
+Download block size: 64328 Bytes
+Writing ...
+OK
+Download completed!
+Flash complete
+~~~
+
+4. If the flash succeeded and the board remains in DFU, click **Exit DFU**. Wait for normal Windows detection. If flashing fails, retain the log and avoid repeated blind attempts.
+
+### 2.3. Verify normal keyboard functions before running BatteryHub
+
+- [ ] Keyboard works by USB; normal keys type correctly.
+- [ ] Lighting and normal keyboard shortcuts work.
+- [ ] Disconnect the keyboard cable and reconnect its receiver.
+- [ ] Set the switch under Caps Lock to **Win**, power on, and press <kbd>Fn</kbd> + <kbd>Y</kbd> for 2.4 GHz. Hold only if re-pairing is required.
+- [ ] Verify wireless typing and the built-in battery indication using <kbd>Fn</kbd> + <kbd>Space</kbd>.
+
+The shortcuts and switch positions are documented in the [M2 V5 VIA user manual](https://file.monsgeek.com/MonsGeek_M2_V5_VIA_User_Manual.pdf).
+
+<details>
+<summary><b>VIA says Fetching v3 definition failed or does not recognize the keyboard?</b></summary>
+
+This can be caused by a missing layout definition in the VIA database; the message alone does not prove a firmware fault.
+
+1. Disconnect the receiver, connect the keyboard by cable, set the switch to USB, and press <kbd>Fn</kbd> + <kbd>U</kbd>.
+2. Open the [official MonsGeek VIA instructions](https://www.monsgeek.com/faq/how-to-connect-m2-v5-via-version-to-via/) and download the exact ANSI V3 JSON. Extract it if packaged in an archive.
+3. Open [usevia.app](https://usevia.app/) in a WebHID-capable browser.
+4. In **Settings**, enable **Show Design tab**. Open **Design**, turn off **Use V2 definitions**.
+5. Click **Load** and select the correct `M2_V5_VIA_V3_ANSI.json`. The vendor notes that loading it two or three times may be necessary.
+6. Return to **Configure**, authorize the keyboard when prompted, and restore your saved layout if needed.
+
+A JSON-definition lookup error alone does not require reflashing.
+
+</details>
+
+### 2.4. Optional battery protocol diagnostic
+
+This separates keyboard firmware problems from desktop application problems. It does not flash firmware or write settings.
+
+1. Install Python 3 from the [official Windows downloads](https://www.python.org/downloads/windows/) if needed. Open ordinary **Windows PowerShell** from Start, not QMK MSYS.
+2. The keyboard must use the **2.4 GHz receiver with the USB cable disconnected**. Close BatteryHub and VIA.
+3. Navigate to the fork folder (adjust the path to your actual working directory):
 
 ~~~powershell
+cd D:\MonsGeekBatteryWork\BatteryHub-MonsGeek
+py -3 --version
 py -3 -m pip install hidapi
 py -3 .\tools\MonsGeek-custom-battery-check.py
 ~~~
 
-Expect a signature-valid response and a reported percentage or an explicit unavailable result. The diagnostic writes a report to the temporary directory. Do not treat 100% as proof of accurate dynamic readings by itself. Use the keyboard normally and verify the level changes without deliberately deep-discharging the battery.
+Example of our real response:
+
+~~~text
+Matching collections: 1
+RX: 08 00 07 64 4D 32 01 ...
+RESULT: 100% (last reported sample; freshness is not guaranteed).
+~~~
+
+Your reported level can be different. The `M2` signature identifies the custom firmware. A signed-format `FF` battery byte means no sample; an unhandled command or missing signature does not establish support.
+
+Open the diagnostic report:
+
+~~~powershell
+notepad "$env:TEMP\MonsGeek-custom-battery-check.txt"
+~~~
+
+Observe ordinary battery discharge rather than deliberately discharging to shutdown. On the tested keyboard the displayed level subsequently decreased from 100% to 98%.
+
+---
 
 <a id="en-app"></a>
 
-## Step 3 — Install the desktop application
+## 03 · Install and launch BatteryHub Custom Edition
 
-Check the [Actions page](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./actions) for the latest successful custom build, and the [Releases page](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases) for published custom packages. Do not download the upstream release expecting support for this keyboard. The app package contains no auto-flasher; the firmware is a separate manual operation.
+> [!NOTE]
+> The application and firmware are **two separate components**. The firmware adds a read-only battery command; BatteryHub displays the result in Windows. The desktop installer never flashes the keyboard.
 
-The desktop project retains the original BatteryHub functionality, settings and device drivers. CHANNEL=custom checks **only this fork's releases** (monsgeek-v… tags). Upstream updates are never offered. In-app installation requires a trusted owner public key and a valid SHA256SUMS.txt.sig; unsigned releases remain manual downloads. Keyboard firmware is never updated automatically.
+### 3.1. Install a release package (recommended after flashing)
 
-To reproduce the tested Windows build manually, install MinGW-w64/Make (our QMK MSYS installation already supplied x86_64-w64-mingw32 and windres). In QMK MSYS, from the fork root:
+Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases), choose a published `monsgeek-v…` release, and expand **Assets**. If no release has been published, build from source below; the upstream BatteryHub installer alone does not support this custom protocol.
+
+| Release asset | Purpose |
+|---|---|
+| `BatteryHub-MonsGeek-Setup-<version>.exe` | New installation or replacement of a registered installation |
+| `BatteryHub-MonsGeek-<version>-portable.zip` | Portable use without an installer |
+| `BatteryHub-MonsGeek-<version>-source.zip` | Exact release source |
+| `SHA256SUMS.txt` / `SHA256SUMS.txt.sig` | Integrity and manifest signature verification |
+
+Download only from this fork. Packages may lack Windows Authenticode signing; the custom update manifest signature is a separate security mechanism and does not disable SmartScreen.
+
+**Fresh installation:**
+
+1. Run the downloaded Setup. Select per-user or all-users installation (the latter may require administrator privileges).
+2. Choose the destination, keep your desired startup setting, and finish the wizard.
+3. Search for **BatteryHub** in Windows Start and launch it. Make sure the keyboard is connected by 2.4 GHz.
+
+**Replacing an existing upstream BatteryHub:**
+
+1. Do not uninstall the upstream version first if you need to retain its settings; its uninstaller may clear shared preferences.
+2. Close the old instance via **Exit**. Record its path from the shortcut or PowerShell:
+
+~~~powershell
+Get-Process BatteryHub -ErrorAction SilentlyContinue | Select-Object Id,Path
+~~~
+
+3. Run our Setup using the **same installation scope** (per user or all users). It retains the upstream AppId, uses the registered installation directory and previous settings when detected, and checks that the running app has closed before replacement.
+4. Verify the destination matches the existing installation. For portable or nonstandard installations use the manual EXE replacement below. Launch BatteryHub from Start as usual.
+
+Migration is designed to preserve preferences, battery history and startup behavior. The new CI-built installer and complete update cycle still need a Windows hardware smoke test. Do not run stock and custom instances together.
+
+<details>
+<summary><b>Verify the downloaded installer SHA-256</b></summary>
+
+In PowerShell, inside the release download folder (adjust the version):
+
+~~~powershell
+Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.0.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+~~~
+
+Compare the entry for the exact downloaded filename. Stop and verify the source if it differs. The in-app updater additionally verifies the owner's digital manifest signature.
+
+</details>
+
+### 3.2. Build BatteryHub manually
+
+Open QMK MSYS installed in step 1.2 (see step 1.3 for launching it). Go into the custom app repository, **not** `qmk_firmware`:
 
 ~~~bash
+cd /d/MonsGeekBatteryWork/BatteryHub-MonsGeek
 g++ -dumpmachine
 windres --version
-make -j4 VERSION=0.1.0 CHANNEL=custom
-make test VERSION=0.1.0 CHANNEL=custom
+~~~
+
+The app needs the Windows x64 MinGW-w64 compiler (`x86_64-w64-mingw32`). Our tested setup also had GNU windres 2.45.1. If tools are missing, use [MSYS2](https://www.msys2.org/), its MINGW64 terminal, and the documented `mingw-w64-x86_64-gcc` and `make` packages.
+
+~~~bash
+VERSION="$(cat CUSTOM_VERSION)"
+make -j4 VERSION="$VERSION" CHANNEL=custom
+make test VERSION="$VERSION" CHANNEL=custom
+~~~
+
+Wait for successful linking of `BatteryHub.exe`. Do not use partial output if a build or test fails.
+
+### 3.3. First launch and verification
+
+Disconnect the keyboard cable, connect the receiver and select 2.4 GHz (<kbd>Fn</kbd> + <kbd>Y</kbd>). Close VIA and any old BatteryHub instance. In QMK MSYS, from the custom build directory, run:
+
+~~~bash
 ./BatteryHub.exe --list
 ~~~
 
-Close other running BatteryHub instances and disconnect the keyboard cable; the receiver must be connected and the keyboard awake in 2.4 GHz mode. The verified application output included:
+Our tested output:
+
 ~~~text
 WLMouse Beast MAX  [2.4 GHz receiver]  96%   (wlmouse:A880)
 MonsGeek M2 V5 VIA  [2.4 GHz receiver]  100%   (monsgeek:342D:E4D3)
 ~~~
 
-Run the new BatteryHub.exe. It can also be installed using the custom installer when a successful package is available. The installer retains the upstream AppId, previous install scope and directory when the registered installation is found, and closes the old instance before replacement. Verify the destination matches your current installation; for portable or nonstandard installs use the manual EXE replacement below. Stock and custom instances are not designed to run simultaneously. No firmware is flashed by setup. If you already have BatteryHub installed, you can instead replace only its executable after closing it. Preserve a copy of the old EXE until the new one works. Example (adjust paths, run PowerShell as administrator only when required):
+Then launch the GUI:
+
+~~~bash
+./BatteryHub.exe
+~~~
+
+The keyboard icon and percentage should appear next to your other devices on the taskbar. Right-click BatteryHub → **Refresh now**. If `--list` reports the keyboard but the GUI does not, verify the running executable path; a stock instance may still be running.
+
+<details>
+<summary><b>Manually replace the EXE of an installed version</b></summary>
+
+This is how the first owner-tested local build was installed while retaining the existing shortcut and settings. Open PowerShell; administrator privileges are required only if the destination needs them. Adjust both example paths to your actual installation and build:
 
 ~~~powershell
 $old = 'D:\Program Files\Wireless Battery\BatteryHub.exe'
-$new = 'D:\QMK_MSYS\BatteryHub-MonsGeek\BatteryHub.exe'
+$new = 'D:\MonsGeekBatteryWork\BatteryHub-MonsGeek\BatteryHub.exe'
+if (!(Test-Path -LiteralPath $old) -or !(Test-Path -LiteralPath $new)) {
+    throw 'Check both paths'
+}
 Start-Process $old -ArgumentList '--quit' -Wait
-if (Get-Process BatteryHub -ErrorAction SilentlyContinue) { throw 'BatteryHub still running' }
-if (-not (Test-Path "$old.backup")) { Copy-Item $old "$old.backup" -ErrorAction Stop }
+if (Get-Process BatteryHub -ErrorAction SilentlyContinue) {
+    throw 'BatteryHub still running'
+}
+if (-not (Test-Path "$old.backup")) {
+    Copy-Item $old "$old.backup" -ErrorAction Stop
+}
 Copy-Item $new $old -Force -ErrorAction Stop
 Start-Process $old
 Get-Process BatteryHub | Select-Object Id,Path
 ~~~
 
-The Start menu shortcut and existing settings stay at their original location when only the executable is replaced. Do not uninstall the upstream app first if preserving settings is important: the upstream uninstaller can clear shared settings. The Custom Edition uninstaller preserves shared preferences and history. Custom release builds use the independent fork update channel; development/test builds do not check for releases.
+Check the process path is the installed EXE, not the build directory. Start and auto-start continue to use that installation. Keep the backup until verified. Updating just the application does not reflash the keyboard.
+
+</details>
+
+### 3.4. Application updates
+
+A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Automatic checking and notifications are controlled by the app menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
+
+The owner's public key is now in the source; every future release manifest must be signed with the matching private key. Portable builds use the ZIP for manual upgrades. Keyboard firmware is never updated automatically.
+
+---
 
 <a id="en-recovery"></a>
 
-## Troubleshooting and rollback
+## 🛠 Troubleshooting and rollback
 
 | Symptom | Action |
 |---|---|
 | Only the mouse appears | Close the old app and VIA, disconnect the cable, select 2.4 GHz, reconnect/wake the receiver, run --list |
 | --list works but the GUI does not | Close the old instance via --quit and verify the process path; GUI uses a shared single-instance mutex |
 | HID interface 1 appears | Wired connection, intentionally excluded. Monitor using the receiver's interface 2 |
-| Query returns FF or a missing M2 signature | Original/unsupported firmware or no valid sample; do not report a fabricated percentage |
+| FF with an M2 signature / response starts with FF | FF as the level byte means no sample; FF at the start means unhandled command. Missing signature is unsupported. Do not fabricate a percentage |
 | VIA Fetching v3 definition failed | Load the exact official V3 JSON in Design (V2 off); follow vendor instructions |
 | Percentage seems stuck | Observe normal discharge and compare with LED indication; the firmware returns its last radio sample, not a timestamped measurement |
 | Device sleeps/disconnects | The app may retain the last reading (grace period 1800 seconds). Sleep behavior and power impact still need extended testing |
@@ -203,11 +567,11 @@ Review %TEMP%\MonsGeek-BatteryHub-trace.txt and run BatteryHub.exe --dump if nee
 
 **Application recovery:** exit the custom app and restore the saved original EXE or reinstall the official BatteryHub release. This does not revert the keyboard firmware.
 
-**Firmware recovery:** use only the correct original vendor firmware and the manufacturer's documented WB32 DFU procedure. Do not substitute our clean-source build for the actual manufacturer recovery file. If DFU is inaccessible or recovery fails, stop and contact MonsGeek. Recovery was prepared and DFU entry was verified, but a full hardware recovery test was not performed.
+**Firmware recovery:** follow the DFU procedure in step 2.1, but select the exact original vendor HEX from step 1.1 in Open, not our BIN. Follow the manufacturer's documented WB32 DFU procedure. Do not substitute our clean-source build for the actual manufacturer recovery file. If DFU is inaccessible or recovery fails, stop and contact MonsGeek. Recovery was prepared and DFU entry was verified, but a full hardware recovery test was not performed.
 
 <a id="en-maintenance"></a>
 
-## Updates, source and licensing
+## 📦 Updates, source and licensing
 
 Manual and periodic update checks query this fork. The in-app installer is offered only with a trusted public key and signed checksum manifest, and runs only after the user confirms. Otherwise use the release page. See [owner signing instructions](docs/MONSGEEK-MAINTENANCE.md#release-signing). There is no unattended installation.
 
@@ -217,10 +581,12 @@ Modified by bonaqu, December 7, 2026. BatteryHub remains under [GPL-3.0](LICENSE
 
 Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek firmware contributors. Original features, supported-device list and attribution: [README.upstream.md](README.upstream.md). Report issues specific to this modification in [this fork](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./issues); do not assume upstream supports custom firmware.
 
+[↑ Language selection](#language)
+
 </details>
 
 <details open>
-<summary><b>🇷🇺 Русский — развернуть / свернуть</b></summary>
+<summary><b>🇷🇺 &nbsp; РУССКИЙ &nbsp;·&nbsp; Полная инструкция, нажмите для сворачивания</b></summary>
 
 Неофициальный открытый форк [BatteryHub (Wireless Device Battery Monitor) автора krisgfx9](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor). В этой редакции добавлено отображение уровня заряда механической клавиатуры **MonsGeek M2 V5 VIA US ANSI через штатный USB-ресивер 2,4 ГГц**. Для этого необходима небольшая модификация прошивки QMK самой клавиатуры.
 
@@ -228,6 +594,15 @@ Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek fi
 
 > [!WARNING]
 > Это НЕ официальное ПО MonsGeek и НЕ официальный релиз BatteryHub. Для работы функции нужна экспериментальная прошивка клавиатуры. Установка одного приложения на заводскую прошивку не решает задачу. Прошивка выполняется **на свой страх и риск**: ошибка выбора модели или ревизии, отключение питания либо сбой инструмента могут вывести клавиатуру из строя и повлиять на гарантию. Восстановление не гарантируется. Не прошивайте другую модель, ISO/UK-версию или старую M2 QMK. Не прошивайте USB-ресивер и радиомодуль.
+
+## 🧭 С чего начать?
+
+| Ваша ситуация | Перейти к разделу |
+|---|---|
+| Клавиатура ещё на заводской прошивке | [01 · Подготовка и сборка](#firmware) → [02 · Прошивка](#flash) → [03 · Установка](#app) |
+| Кастомная прошивка уже установлена | [03 · Установка BatteryHub](#app) |
+| Не отображается заряд или не работает VIA | [Диагностика и восстановление](#recovery) |
+| Хотите узнать, как это устроено | [Протокол и разработка](#protocol) |
 
 ## Содержание
 
@@ -241,7 +616,7 @@ Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek fi
 
 <a id="compatibility"></a>
 
-## Совместимость и результаты
+## ✅ Совместимость и результаты
 
 | Параметр | Результат |
 |---|---|
@@ -262,7 +637,7 @@ Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek fi
 
 <a id="protocol"></a>
 
-## Как мы решили проблему
+## 🔬 Как мы решили проблему
 
 На штатной прошивке проверили:
 - SONiX 20 01 с контрольной суммой → FF 01 … дважды.
@@ -290,125 +665,450 @@ Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek fi
 
 <a id="firmware"></a>
 
-## Шаг 1. Сборка прошивки клавиатуры (Windows)
+## 01 · Подготовка и сборка прошивки клавиатуры
 
-Прежде всего прочитайте предупреждение. Убедитесь по маркировке и документации, что у вас именно M2 V5 VIA US ANSI, а не другая модель/ревизия.
+> [!IMPORTANT]
+> Прошивку нужно собирать и устанавливать **один раз**. Если на клавиатуре уже стоит наша проверенная модификация и BatteryHub видит заряд, переходите к [установке приложения](#app). При обновлении BatteryHub заново прошивать клавиатуру не надо.
 
-1. Скачайте официальную прошивку восстановления **M2 V5 VIA US ANSI** и Toolbox по [инструкции MonsGeek](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/). Сохраните архив и официальный HEX отдельно от сборок. В проверенном архиве M2 V5 VIA1209.zip содержался файл m2_v5_m2_v5_us_via_v4_202512090952.hex. У производителя в будущем файл может измениться; не используйте неподходящий вариант.
-2. Если меняли назначения клавиш, экспортируйте раскладку VIA (Save + Load → Save Current Layout). Подготовьте вторую клавиатуру.
-3. Установите [QMK MSYS](https://github.com/qmk/qmk_distro_msys/releases/latest). Запустите именно терминал **QMK MSYS**, не PowerShell. Проверенная среда: GNU Make 4.4.1, arm-none-eabi-gcc 15.2.0, QMK 0.26.0.
-4. Скачайте наш форк и официальный репозиторий прошивки. Для воспроизводимости используем конкретный коммит, на котором собирали проверенную прошивку:
+### 1.1. Убедитесь, что у вас нужная модель, и подготовьте восстановление
+
+| Нужно проверить | Где или как |
+|---|---|
+| Модель **M2 V5 VIA US ANSI** | Маркировка и [официальная страница модели](https://www.monsgeek.com/product/monsgeek-m2-v5-via-mechanical-keyboard/) |
+| Раскладка ANSI, а не ISO/UK | Сверьте фактическую клавиатуру с источниками именно US ANSI |
+| Официальная прошивка для восстановления | [Инструкция MonsGeek](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/) → **ANSI (US) Firmware → Download here** |
+| Подготовка к возможному сбою | Исправный USB-кабель с передачей данных, запасная клавиатура, стабильное питание |
+
+1. Скачайте официальный архив, распакуйте в отдельную папку, например `D:\MonsGeek-recovery`. В нашем тесте архив назывался `M2 V5 VIA1209.zip`, а внутри были `m2_v5_m2_v5_us_via_v4_202512090952.hex` и `qmk_toolbox_beta.exe`. Название и содержимое новой загрузки могут отличаться — проверяйте модель и ревизию.
+2. Если в VIA переназначали клавиши или макросы, экспортируйте раскладку: **Save + Load → Save Current Layout**. Сохраните файл вне папки сборки.
+3. Пока не запускайте прошивку. Сначала подготовьте рабочую среду и соберите два бинарника — оригинальный и изменённый.
+
+> [!CAUTION]
+> Нельзя заменять заводской файл восстановления прошивкой другой модели, даже если у неё есть QMK или VIA. В частности, M2 QMK и M2 V5 VIA — разные продукты. Открытый исходный код нашей модели основан на QMK, однако это не делает их прошивки взаимозаменяемыми. Не прошивайте ресивер. Доступность DFU не является гарантией полного восстановления.
+
+### 1.2. Установите QMK MSYS
+
+**QMK MSYS** — среда разработки для Windows, содержащая инструменты сборки QMK. **QMK Toolbox** — отдельная программа, которая записывает уже собранный файл в клавиатуру. Они нужны для разных задач.
+
+1. Откройте [официальные релизы QMK MSYS](https://github.com/qmk/qmk_distro_msys/releases/latest).
+2. Раскройте **Assets** и скачайте Windows-установщик QMK MSYS (файл `.exe`, не Source code ZIP). Выбирайте стабильный выпуск.
+3. Запустите установщик, пройдите мастер установки. Можно оставить предложенный путь. В нашем случае использовался `D:\QMK_MSYS`; у вас он может быть другим.
+4. Дождитесь окончания установки и закройте мастер.
+
+Официальные инструкции: [QMK MSYS — Getting Started](https://msys.qmk.fm/guide.html) и [QMK — настройка среды](https://docs.qmk.fm/newbs_getting_started). Ubuntu или WSL для этого способа не нужны.
+
+### 1.3. Запустите именно терминал QMK MSYS
+
+1. Откройте меню **«Пуск»** Windows.
+2. Введите **QMK MSYS** в строку поиска и запустите найденное приложение.
+3. В открывшемся окне должно появиться приветствие `Welcome to QMK MSYS!` и приглашение оболочки с символом `$`.
+
+Если в строке слева написано `PS C:\…>`, это PowerShell, а не QMK MSYS. Не выполняйте в нём bash-команды из этой части инструкции.
+
+В терминале QMK MSYS выполните **по одной команде** (вводите только содержимое блоков кода, не копируйте приглашение терминала):
+
+~~~bash
+make --version
+arm-none-eabi-gcc --version
+git --version
+~~~
+
+Ожидается информация о GNU Make, ARM GCC и Git. В нашем тесте работали GNU Make 4.4.1 и ARM GCC 15.2.0. Если `make` не найден, проверьте, что открыли QMK MSYS, а не PowerShell. Если инструмент отсутствует и там, устраните проблему установки по официальному руководству выше. Для этого проекта мы клонируем конкретный репозиторий MonsGeek вручную, а не собираем случайную клавиатуру из стандартного дерева QMK.
+
+### 1.4. Скачайте исходники и зафиксируйте проверенную ревизию
+
+Создайте отдельную рабочую папку. Ниже — пример на диске D; если диска D нет, используйте `mkdir -p ~/MonsGeekBatteryWork` и `cd ~/MonsGeekBatteryWork` вместо первых двух команд.
+
+~~~bash
+mkdir -p /d/MonsGeekBatteryWork
+cd /d/MonsGeekBatteryWork
+~~~
+
+> [!TIP]
+> В QMK MSYS путь `/d/MonsGeekBatteryWork` соответствует `D:\MonsGeekBatteryWork` в Windows. Чтобы узнать Windows-путь текущей папки, выполните `cygpath -w "$PWD"`.
+
+Скачайте наш форк (в нём находится патч) и **официальные исходники прошивки MonsGeek**:
 
 ~~~bash
 git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd..git BatteryHub-MonsGeek
-git clone --branch wireless --recurse-submodules https://github.com/MonsGeek/qmk_firmware.git
+git clone --branch wireless https://github.com/MonsGeek/qmk_firmware.git
+~~~
+
+Если папки уже существуют, не удаляйте их наугад и не клонируйте повторно поверх изменённых исходников. Используйте отдельную чистую копию.
+
+~~~bash
 cd qmk_firmware
 git checkout 1cdb8864a8d5155c529102fb2b1f3acd35ec844a
 git submodule update --init --recursive
+~~~
+
+Проверяем, что скачана нужная версия:
+
+~~~bash
 git rev-parse HEAD
 git status --short --ignore-submodules=all
 git submodule status
-make --version
-arm-none-eabi-gcc --version
 ~~~
 
-При неожиданных изменениях основного дерева или несовпадении коммитов сабмодулей остановитесь. Windows может отмечать изменения окончаний строк CRLF; сначала выясните причину, а не сбрасывайте изменения вслепую.
+| Проверка | Что должно быть |
+|---|---|
+| `git rev-parse HEAD` | `1cdb8864a8d5155c529102fb2b1f3acd35ec844a` |
+| `git status --short --ignore-submodules=all` | Нет неожиданных изменений основного дерева |
+| `git submodule status` | Нет отсутствующих сабмодулей, неправильных коммитов и конфликтов |
 
-5. Сначала соберите нетронутые исходники и сохраните файлы:
+Коммит закреплён намеренно: именно на нём была собрана и проверена рабочая прошивка. Windows может отмечать изменения в сабмодулях из-за CRLF. При необходимости изучите их с помощью `git submodule foreach 'git diff --ignore-cr-at-eol --stat'`. Не сбрасывайте чужие изменения и не прошивайте непроверенную сборку.
+
+<details>
+<summary><b>Как должна выглядеть структура папок</b></summary>
+
+~~~text
+D:\MonsGeekBatteryWork\
+  BatteryHub-MonsGeek\
+    firmware\
+      MonsGeek-M2-V5-QMK-battery-EXPERIMENTAL.patch
+    tools\
+      MonsGeek-custom-battery-check.py
+  qmk_firmware\
+    keyboards\
+    quantum\
+    lib\
+~~~
+
+Папка `.build` появится внутри `qmk_firmware` после компиляции.
+
+</details>
+
+### 1.5. Соберите оригинальную прошивку — без изменений
+
+Оставайтесь в QMK MSYS, в папке `qmk_firmware`. Выполните:
 
 ~~~bash
 make monsgeek/m2_v5/m2_v5_us:via
-mkdir -p ../M2-V5-original
-cp -n .build/monsgeek_m2_v5_m2_v5_us_via.{bin,elf,hex,map} ../M2-V5-original/
-ls -lh ../M2-V5-original/
 ~~~
 
-В проверенной сборке BIN весил 64 224 байта. Предупреждения RGBLED_NUM, смещение LAYOUT на 0.25 и устаревший атрибут Python CLI присутствовали и до патча. Это резервная копия самостоятельно собранной оригинальной версии, **не дамп установленной заводской прошивки**.
+В конце успешной сборки должны быть сформированы файлы `.elf`, `.bin` и `.hex`. В нашем логе:
 
-6. Проверьте и примените патч, затем соберите изменённую версию:
+~~~text
+Linking: .build/monsgeek_m2_v5_m2_v5_us_via.elf   [OK]
+Creating binary load file for flashing          [OK]
+Size after: 64224 bytes
+~~~
+
+<details>
+<summary><b>Предупреждения WARNINGS — когда можно продолжать?</b></summary>
+
+В нетронутых исходниках производителя уже были предупреждения про `RGBLED_NUM`, смещение раскладки `LAYOUT` по Y на 0.25 и устаревший атрибут Python `cli._subcommand`. Они не помешали нашей сборке.
+
+Не исправляйте их вслепую. Ошибка компиляции, неуспешная компоновка, новые необъяснимые предупреждения или неполный бинарник требуют отдельного анализа. Наличие файла BIN само по себе не подтверждает совместимость с вашим оборудованием.
+
+</details>
+
+Сохраните эту сборку отдельно, чтобы следующий запуск make её не перезаписал:
+
+~~~bash
+mkdir -p ../M2-V5-original && cp -n .build/monsgeek_m2_v5_m2_v5_us_via.{bin,elf,hex,map} ../M2-V5-original/
+ls -lh ../M2-V5-original/
+sha256sum ../M2-V5-original/monsgeek_m2_v5_m2_v5_us_via.bin
+~~~
+
+В папке должны быть четыре файла. Фигурные скобки в команде `cp` копируйте целиком. Эта копия — **самостоятельно собранный оригинал**, а не чтение заводской памяти клавиатуры; для восстановления нужен официальный файл из пункта 1.1.
+
+### 1.6. Примените патч
+
+В той же папке `qmk_firmware`:
 
 ~~~bash
 PATCH="../BatteryHub-MonsGeek/firmware/MonsGeek-M2-V5-QMK-battery-EXPERIMENTAL.patch"
-git apply --check "$PATCH" && git apply "$PATCH"
+git apply --check "$PATCH" && echo "PATCH CHECK OK"
+~~~
+
+Если увидели `PATCH CHECK OK`, примените патч:
+
+~~~bash
+git apply "$PATCH" && echo "PATCH APPLIED OK"
 git diff --stat --ignore-submodules=all
 git diff --check --ignore-submodules=all
+~~~
+
+Ожидаемый результат:
+
+~~~text
+4 files changed, 22 insertions(+)
+~~~
+
+`git diff --check` в норме не выводит ничего. Если `git apply --check` вернул ошибку, не применяйте патч принудительно. Он мог быть уже применён либо исходники не совпадают.
+
+### 1.7. Соберите кастомную прошивку и проверьте результат
+
+~~~bash
 make monsgeek/m2_v5/m2_v5_us:via
 sha256sum .build/monsgeek_m2_v5_m2_v5_us_via.bin
 ~~~
 
-Ожидаются 22 добавленные строки в четырёх файлах. Наша экспериментальная сборка — 64 328 байт (+104 байта). Сверьте результат с [контрольными хешами](firmware/VALIDATION.md). Другой компилятор или метаданные могут менять результат; при неожиданных отличиях, новых предупреждениях или ошибках не прошивайте устройство без анализа.
+| Контрольный параметр | Оригинал | Кастомная |
+|---|---:|---:|
+| Размер BIN в нашем тесте | 64 224 Б | 64 328 Б |
+| Изменение | — | +104 Б |
+
+[Полные контрольные суммы и результаты аудита](firmware/VALIDATION.md). Различия компилятора, метаданных или исходников могут изменить итоговый хеш. Если хеш не совпал с проверенным, выясните причину и не прошивайте неизвестный бинарник. Не считайте совпадение хеша доказательством совместимости другой аппаратной ревизии.
+
+Чтобы получить точный Windows-путь к нашему файлу, выполните:
+
+~~~bash
+cygpath -w "$PWD/.build/monsgeek_m2_v5_m2_v5_us_via.bin"
+~~~
+
+Для примера из инструкции это `D:\MonsGeekBatteryWork\qmk_firmware\.build\monsgeek_m2_v5_m2_v5_us_via.bin`. **Именно этот новый BIN**, а не старый файл из `M2-V5-original`, понадобится в Toolbox.
+
+---
 
 <a id="flash"></a>
 
-## Шаг 2. Прошивка и проверка (на свой риск)
+## 02 · Прошивка клавиатуры и проверка
 
-- Убедитесь в наличии правильного официального HEX для восстановления и ознакомьтесь с [инструкцией MonsGeek именно для M2 V5 VIA](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/) и [документацией QMK WB32 DFU](https://docs.qmk.fm/flashing.html).
-- Закройте BatteryHub и VIA. Подключите клавиатуру напрямую исправным USB-кабелем передачи данных, отключите ресивер. Переключатель под Caps Lock установите в среднее положение, выберите проводной режим. Запустите Toolbox из заводского архива. Отключите Auto-Flash.
-- Нажмите Fn + правый Shift + Esc. В нашем тесте Toolbox обнаружил WB32 DFU (WinUSB), VID:PID 342D:DFA0. Если режим загрузчика/модель не совпадают, остановитесь.
-- Выберите файл .build/monsgeek_m2_v5_m2_v5_us_via.bin из кастомной сборки **только после проверки модели и результата сборки**. Нажмите Flash вручную. Не отключайте питание и кабель. После подтверждения успешной записи при необходимости Exit DFU. При ошибке сохраните лог и не повторяйте прошивку вслепую.
-- Проверьте клавиши и подсветку сначала по кабелю, затем отключите кабель, подключите ресивер и выберите 2,4 ГГц. Проверьте Fn+Space и возможность настройки VIA.
-- Если VIA сообщает Fetching v3 definition failed, используйте [официальный V3 JSON и инструкцию производителя](https://www.monsgeek.com/faq/how-to-connect-m2-v5-via-version-to-via/). В Settings включите Show Design tab, во вкладке Design отключите Use V2 definitions и загрузите точный JSON ANSI. Повторная загрузка иногда необходима.
-- При закрытых BatteryHub и VIA запустите в PowerShell из папки форка:
+> [!WARNING]
+> Прежде чем продолжить: убедитесь в точном соответствии модели, наличии проверенного BIN и официальной заводской прошивки, сохраните настройки VIA. Перепрошивка экспериментальной сборки выполняется на свой страх и риск.
+
+### 2.1. Подключение и вход в DFU
+
+1. Закройте BatteryHub и VIA. Подключите клавиатуру к ПК напрямую через USB-кабель передачи данных. Отключите штатный ресивер от ПК.
+2. Снимите колпачок Caps Lock при необходимости и поставьте переключатель под ним в среднее положение **USB**, как указано в инструкции производителя. Нажмите <kbd>Fn</kbd> + <kbd>U</kbd> для проводного режима.
+3. Запустите `qmk_toolbox_beta.exe` из официального архива восстановления. Если потребуется драйвер, следуйте инструкции MonsGeek/QMK для WB32 DFU.
+4. **Auto-Flash должен быть выключен.** Нажмите <kbd>Fn</kbd> + <kbd>Right Shift</kbd> + <kbd>Esc</kbd> (именно правый Shift).
+5. Убедитесь, что в логе Toolbox появилось:
+
+~~~text
+WB32 DFU device connected (WinUSB): ... WB Device in DFU Mode (342D:DFA0:0100)
+~~~
+
+| Поле Toolbox | Что делать |
+|---|---|
+| MCU (AVR only) | Не менять: это поле для AVR, а здесь WB32 |
+| Auto-Flash | Выключен |
+| Flash | Пока не нажимать, сначала выбрать правильный файл |
+
+Если загрузчик не определяется, не пытайтесь прошивать неизвестное устройство. Используйте [официальную инструкцию MonsGeek](https://www.monsgeek.com/faq/how-to-fix-double-click-issue-on-m2-v5-via-keyboard/) и [описание WB32 DFU в QMK](https://docs.qmk.fm/flashing.html). До начала записи из DFU можно выйти кнопкой **Exit DFU**.
+
+### 2.2. Запись собранного BIN
+
+1. Нажмите **Open** в Toolbox и выберите новый `monsgeek_m2_v5_m2_v5_us_via.bin` из шага 1.7. Проверьте путь, модель и размер файла. Не выбирайте `.patch`.
+2. Нажмите **Flash** вручную. Не трогайте кабель и не отключайте питание до завершения записи.
+3. В успешном логе нашего теста были строки:
+
+~~~text
+Download block start address: 0x08000000
+Download block size: 64328 Bytes
+Writing ...
+OK
+Download completed!
+Flash complete
+~~~
+
+4. Если запись успешна и клавиатура осталась в DFU, нажмите **Exit DFU**. Дождитесь обычного определения клавиатуры Windows. При ошибке сохраните лог и не повторяйте прошивку вслепую.
+
+### 2.3. Проверьте клавиатуру до запуска BatteryHub
+
+- [ ] Клавиатура работает по USB, вводятся все нужные клавиши.
+- [ ] Подсветка и обычные сочетания клавиш работают.
+- [ ] USB-кабель отсоединён, ресивер подключён к ПК.
+- [ ] Переключатель под Caps Lock в положении **Win**, клавиатура включена. Нажмите <kbd>Fn</kbd> + <kbd>Y</kbd> для 2,4 ГГц. Длительное нажатие нужно только для сопряжения, если оно потеряно.
+- [ ] В беспроводном режиме работает ввод и <kbd>Fn</kbd> + <kbd>Space</kbd> вызывает штатную индикацию заряда.
+
+Сочетания и положение переключателя сверены с [руководством M2 V5 VIA](https://file.monsgeek.com/MonsGeek_M2_V5_VIA_User_Manual.pdf).
+
+<details>
+<summary><b>VIA пишет Fetching v3 definition failed или не видит клавиатуру?</b></summary>
+
+Это сообщение может быть вызвано отсутствием JSON-описания раскладки в базе VIA и не означает само по себе неисправность прошивки.
+
+1. На время настройки VIA отключите ресивер, подключите клавиатуру по кабелю, поставьте переключатель в среднее положение USB и нажмите <kbd>Fn</kbd> + <kbd>U</kbd>.
+2. Откройте [официальную инструкцию MonsGeek по VIA](https://www.monsgeek.com/faq/how-to-connect-m2-v5-via-version-to-via/) и скачайте ANSI V3 JSON по ссылке производителя. Если он в архиве, распакуйте его.
+3. Откройте [usevia.app](https://usevia.app/) в браузере с поддержкой WebHID.
+4. В **Settings** включите **Show Design tab**. Откройте **Design**, отключите **Use V2 definitions**.
+5. Нажмите **Load** и выберите нужный `M2_V5_VIA_V3_ANSI.json`. Иногда требуется повторная загрузка 2–3 раза.
+6. Вернитесь в **Configure**, разрешите доступ к клавиатуре при запросе браузера. При необходимости восстановите сохранённую раскладку.
+
+Перепрошивка только из-за ошибки загрузки JSON не требуется.
+
+</details>
+
+### 2.4. Дополнительная диагностика процента (необязательно)
+
+Этот шаг помогает отделить работу прошивки от работы приложения. Он ничего не прошивает и не изменяет настройки.
+
+1. Убедитесь, что установлен Python 3. Если нет — установите с [официальной страницы Python для Windows](https://www.python.org/downloads/windows/). Для проверки откройте **обычный PowerShell** из меню «Пуск» (не QMK MSYS).
+2. Клавиатура должна работать **через 2,4 ГГц, без USB-кабеля**. Закройте BatteryHub и VIA.
+3. Перейдите в папку форка (измените путь, если использовали другой диск) и выполните:
 
 ~~~powershell
+cd D:\MonsGeekBatteryWork\BatteryHub-MonsGeek
+py -3 --version
 py -3 -m pip install hidapi
 py -3 .\tools\MonsGeek-custom-battery-check.py
 ~~~
 
-Скрипт должен вернуть валидный ответ с M2, процент либо сообщение об отсутствии показаний. Отчёт сохраняется во временный каталог. Используйте клавиатуру нормально, наблюдая изменение процентов; не разряжайте аккумулятор специально до полного отключения.
+Пример реального ответа:
+
+~~~text
+Matching collections: 1
+RX: 08 00 07 64 4D 32 01 ...
+RESULT: 100% (last reported sample; freshness is not guaranteed).
+~~~
+
+Значение может быть другим. Сигнатура `M2` означает, что отвечает наша модификация. `FF` с валидной сигнатурой означает отсутствие показания; отклонение команды либо отсутствие сигнатуры — не подтверждённая поддержка.
+
+Отчёт можно открыть так:
+
+~~~powershell
+notepad "$env:TEMP\MonsGeek-custom-battery-check.txt"
+~~~
+
+Проверьте изменение процентов при обычном использовании, не разряжая клавиатуру специально до отключения. В нашем тесте отображаемое значение впоследствии снизилось со 100% до 98%.
+
+---
 
 <a id="app"></a>
 
-## Шаг 3. Установка BatteryHub Custom Edition
+## 03 · Установка и запуск BatteryHub Custom Edition
 
-Готовые сборки ищите во вкладках [Actions](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./actions) и [Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Используйте только сборки этого форка, а не оригинальный BatteryHub в расчёте на поддержку кастомного протокола. Установщик приложения не прошивает клавиатуру.
+> [!NOTE]
+> Приложение и прошивка — **два независимых компонента**. Прошивка добавляет команду чтения заряда. BatteryHub выводит полученное значение в Windows. Установщик BatteryHub не прошивает клавиатуру.
 
-Форк сохраняет возможности оригинального приложения и все прежние драйверы. Проверка обновлений в сборке CHANNEL=custom обращается **только к релизам этого форка** (теги monsgeek-v…). Обновление оригинального BatteryHub не будет предложено. Установка из приложения доступна лишь при наличии публичного ключа владельца и валидной подписи SHA256SUMS.txt.sig; неподписанные сборки можно скачать вручную. Прошивка клавиатуры не обновляется автоматически.
+### 3.1. Установка готового приложения (рекомендуемый способ после прошивки)
 
-Сборка вручную: установите MinGW-w64 и Make (в нашей среде QMK MSYS они уже были), откройте QMK MSYS в корне этого репозитория.
+Откройте [**Releases нашего форка**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases), выберите опубликованный выпуск `monsgeek-v…` и раскройте **Assets**. Если релиз ещё не опубликован, переходите к ручной сборке ниже; не скачивайте установщик оригинального BatteryHub в расчёте на поддержку этой прошивки.
+
+| Файл в релизе | Для чего |
+|---|---|
+| `BatteryHub-MonsGeek-Setup-<версия>.exe` | Установка или замена зарегистрированной версии |
+| `BatteryHub-MonsGeek-<версия>-portable.zip` | Портативное использование без мастера установки |
+| `BatteryHub-MonsGeek-<версия>-source.zip` | Исходники именно этого релиза |
+| `SHA256SUMS.txt` / `SHA256SUMS.txt.sig` | Проверка целостности и подписи манифеста |
+
+Скачивайте файлы только из этого форка. Сборки могут не иметь подписи Windows Authenticode; цифровая подпись манифеста нашего обновления — отдельная проверка, она не отключает SmartScreen.
+
+**Чистая установка:**
+
+1. Запустите скачанный Setup. Выберите установку для своего пользователя или всех пользователей (последняя может потребовать права администратора).
+2. Выберите папку, оставьте нужную настройку автозапуска и завершите мастер.
+3. Откройте меню «Пуск», найдите **BatteryHub**, запустите. Убедитесь, что клавиатура в режиме 2,4 ГГц.
+
+**Если оригинальный BatteryHub уже установлен:**
+
+1. Не удаляйте его через старый деинсталлятор заранее — он может удалить общие настройки.
+2. Закройте старый экземпляр через меню **Выход**. Запишите его путь через свойства ярлыка или PowerShell:
+
+~~~powershell
+Get-Process BatteryHub -ErrorAction SilentlyContinue | Select-Object Id,Path
+~~~
+
+3. Запустите наш Setup **в том же режиме установки** (для пользователя или всех пользователей). Он сохраняет AppId оригинала, использует зарегистрированную папку и предыдущие параметры, если они обнаружены, и проверяет закрытие работающего процесса перед заменой.
+4. Проверьте, что путь установки соответствует прежней программе; при нестандартной или портативной установке используйте ручную замену EXE ниже. После установки запускайте BatteryHub через «Пуск» как обычно.
+
+Цель миграции — сохранить настройки, историю и автозапуск. Первый новый облачный установщик и цикл обновления ещё требуют проверки на реальном ПК. Две редакции не рассчитаны на одновременный запуск.
+
+<details>
+<summary><b>Проверить SHA-256 скачанного установщика</b></summary>
+
+В PowerShell, в папке с файлами релиза (замените версию на свою):
+
+~~~powershell
+Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.0.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+~~~
+
+Сравните строку для точного имени скачанного файла. Несовпадение — причина прекратить установку и заново проверить источник. Для проверки подлинности релизного обновления программа также требует собственную цифровую подпись манифеста.
+
+</details>
+
+### 3.2. Сборка BatteryHub вручную (если нет релиза или хотите собрать из исходников)
+
+Используйте QMK MSYS, установленный в шаге 1.2; для запуска терминала см. шаг 1.3. Перейдите в папку нашего форка, **не** в `qmk_firmware`:
 
 ~~~bash
+cd /d/MonsGeekBatteryWork/BatteryHub-MonsGeek
 g++ -dumpmachine
 windres --version
-make -j4 VERSION=0.1.0 CHANNEL=custom
-make test VERSION=0.1.0 CHANNEL=custom
+~~~
+
+Для сборки нужен компилятор MinGW-w64 под Windows x64, ожидаемая архитектура — `x86_64-w64-mingw32`. В нашей среде также работал GNU windres 2.45.1. Если этих инструментов нет, используйте [MSYS2](https://www.msys2.org/) с терминалом MINGW64 и установите `mingw-w64-x86_64-gcc` и `make` по документации проекта.
+
+~~~bash
+VERSION="$(cat CUSTOM_VERSION)"
+make -j4 VERSION="$VERSION" CHANNEL=custom
+make test VERSION="$VERSION" CHANNEL=custom
+~~~
+
+Дождитесь успешной компоновки `BatteryHub.exe`. Не используйте частичный результат при ошибках сборки или тестов.
+
+### 3.3. Первый запуск и проверка
+
+Отключите USB-кабель от клавиатуры, подключите ресивер, выберите 2,4 ГГц (<kbd>Fn</kbd> + <kbd>Y</kbd>). Закройте VIA и старый BatteryHub, затем из папки нашей сборки в QMK MSYS выполните:
+
+~~~bash
 ./BatteryHub.exe --list
 ~~~
 
-При закрытых старых экземплярах BatteryHub и VIA, без USB-кабеля клавиатуры и с активным ресивером мы получили:
+В нашем тесте вывод был таким:
 
 ~~~text
 WLMouse Beast MAX  [2.4 GHz receiver]  96%   (wlmouse:A880)
 MonsGeek M2 V5 VIA  [2.4 GHz receiver]  100%   (monsgeek:342D:E4D3)
 ~~~
 
-Запустите новый BatteryHub.exe. Можно использовать установщик Custom Edition после успешной публикации сборки. Он сохраняет идентификатор оригинального приложения (AppId), прежний режим установки и папку, если зарегистрированная установка обнаружена. Закрывает старый экземпляр перед заменой. Не предназначен для параллельной установки двух редакций. Проверьте прежний путь установки; при портативной или нестандартной установке используйте ручную замену EXE ниже. Новая версия приложения не прошивает клавиатуру.
+Затем запустите интерфейс:
 
-Если BatteryHub уже установлен, можно заменить только EXE, как в нашем тесте. Сначала закройте программу, сохраните копию старого файла и используйте реальные пути на своём ПК. PowerShell от администратора нужен только при отсутствии прав записи в папку установки:
+~~~bash
+./BatteryHub.exe
+~~~
+
+На панели задач должен появиться значок клавиатуры и её процент, рядом с другими устройствами. Нажмите правой кнопкой мыши на BatteryHub → **Обновить сейчас**. Если `--list` видит клавиатуру, а GUI нет, проверьте запущенный EXE: возможно, работает старый экземпляр.
+
+<details>
+<summary><b>Ручная замена EXE в установленной программе</b></summary>
+
+Так мы установили первую проверенную локальную версию, не меняя ярлык и настройки. Откройте PowerShell; если папка Program Files защищена, потребуются права администратора. Укажите реальные пути к установленному и собранному EXE:
 
 ~~~powershell
 $old = 'D:\Program Files\Wireless Battery\BatteryHub.exe'
-$new = 'D:\QMK_MSYS\BatteryHub-MonsGeek\BatteryHub.exe'
+$new = 'D:\MonsGeekBatteryWork\BatteryHub-MonsGeek\BatteryHub.exe'
+if (!(Test-Path -LiteralPath $old) -or !(Test-Path -LiteralPath $new)) {
+    throw 'Check both paths'
+}
 Start-Process $old -ArgumentList '--quit' -Wait
-if (Get-Process BatteryHub -ErrorAction SilentlyContinue) { throw 'BatteryHub still running' }
-if (-not (Test-Path "$old.backup")) { Copy-Item $old "$old.backup" -ErrorAction Stop }
+if (Get-Process BatteryHub -ErrorAction SilentlyContinue) {
+    throw 'BatteryHub still running'
+}
+if (-not (Test-Path "$old.backup")) {
+    Copy-Item $old "$old.backup" -ErrorAction Stop
+}
 Copy-Item $new $old -Force -ErrorAction Stop
 Start-Process $old
 Get-Process BatteryHub | Select-Object Id,Path
 ~~~
 
-При замене EXE ярлык «Пуск», автозапуск, настройки и история остаются на прежних местах. Не удаляйте оригинальное приложение через деинсталлятор заранее, если важно сохранить настройки: он может удалить общие настройки. Не запускайте две версии одновременно. Деинсталлятор нашей редакции сохраняет общие настройки и историю.
+Проверьте, что запущен EXE из прежнего пути, а не из папки сборки. После этого «Пуск» и автозапуск продолжают использовать прежнюю установку. Сохраните резервный EXE до завершения проверки. При обновлении только приложения клавиатуру прошивать повторно не нужно.
+
+</details>
+
+### 3.4. Обновления программы
+
+Релизная сборка `CHANNEL=custom` проверяет только [Releases этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Уведомления и автоматическая проверка включаются в меню приложения. При наличии нового подписанного релиза установленная версия предлагает **Скачать и установить** с подтверждением. Неподписанный релиз не запускается встроенным апдейтером: доступна его страница для ручного скачивания.
+
+Публичный ключ владельца добавлен в исходники; выпуск каждого следующего манифеста должен быть подписан этим ключом. Портативную копию обновляйте через ZIP. Прошивка клавиатуры никогда не обновляется автоматически.
+
+---
 
 <a id="recovery"></a>
 
-## Диагностика, ошибки и восстановление
+## 🛠 Диагностика, ошибки и восстановление
 
 | Проблема | Что делать |
 |---|---|
 | Видна только мышь | Закройте VIA и старый BatteryHub, отключите USB-кабель, включите 2,4 ГГц, подключите ресивер и пробудите клавиатуру |
 | В --list клавиатура есть, а на панели задач нет | Закройте старый экземпляр через --quit, проверьте путь процесса и запустите кастомный EXE |
 | Интерфейс HID 1 вместо 2 | Это проводное подключение. Для мониторинга используйте ресивер |
-| FF или нет сигнатуры M2 | Штатная/неподдерживаемая прошивка или отсутствие ответа. Не подставляйте вымышленный процент |
+| FF с сигнатурой M2 / FF в начале ответа | Сигнатура M2 с байтом заряда FF — пока нет показания; ответ FF в начале пакета — неподдерживаемая команда. Не подставляйте вымышленный процент |
 | Ошибка Fetching v3 definition failed | Ручная загрузка официального V3 ANSI JSON |
 | Заряд кажется неизменным | Наблюдайте обычный разряд и сравните с LED-индикацией. Показание может быть устаревшим |
 | Сон или отключение | BatteryHub может сохранять последнее значение до 1800 секунд. Длительное влияние опроса на сон не проверено |
@@ -423,11 +1123,11 @@ MONSGEEK_BATTERY_TRACE=1 ./BatteryHub.exe --list
 
 **Возврат к оригинальному BatteryHub:** закройте приложение и восстановите резервный EXE или переустановите официальный релиз. Это не меняет прошивку клавиатуры.
 
-**Возврат к заводской прошивке:** используйте только правильный официальный HEX и инструкцию производителя по WB32 DFU. Самостоятельная сборка исходников не заменяет проверенный заводской файл. Если DFU недоступен либо восстановление не удаётся, обратитесь в MonsGeek. Мы проверили вход в DFU и подготовили заводской файл, но полный сценарий аппаратного восстановления не выполняли.
+**Возврат к заводской прошивке:** повторите процедуру входа в DFU из шага 2.1, но в Open выберите точный официальный HEX из шага 1.1, а не наш BIN. Используйте инструкцию производителя по WB32 DFU. Самостоятельная сборка исходников не заменяет проверенный заводской файл. Если DFU недоступен либо восстановление не удаётся, обратитесь в MonsGeek. Мы проверили вход в DFU и подготовили заводской файл, но полный сценарий аппаратного восстановления не выполняли.
 
 <a id="maintenance"></a>
 
-## Обновления, лицензии и авторство
+## 📦 Обновления, лицензии и авторство
 
 В меню доступны ручная проверка и автоматическая проверка обновлений этого форка. Скачать и установить обновление из приложения можно после подтверждения пользователем и проверки собственной цифровой подписи. Без настроенного публичного ключа/подписанного манифеста доступна только страница релиза. Для сопровождения ключа см. [инструкцию владельцу](docs/MONSGEEK-MAINTENANCE.md#release-signing). Установка обновлений без согласия не предусмотрена.
 
@@ -437,8 +1137,16 @@ MONSGEEK_BATTERY_TRACE=1 ./BatteryHub.exe --list
 
 Спасибо **krisgfx9**, всем участникам BatteryHub и разработчикам QMK/MonsGeek. Все возможности и список устройств исходного приложения — в [оригинальном README](README.upstream.md). О проблемах кастомной редакции сообщайте в [Issues этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./issues).
 
+[↑ Выбор языка](#language)
+
 </details>
 
 ---
 
-[Документация оригинального проекта / Original BatteryHub documentation](README.upstream.md)
+<div align="center">
+
+**Built on BatteryHub by [krisgfx9](https://github.com/krisgfx9). Custom Edition by [bonaqu](https://github.com/bonaqu).**
+
+[Оригинальная документация / Upstream README](README.upstream.md) · [Проверки / Validation](firmware/VALIDATION.md) · [Лицензия / License](LICENSE)
+
+</div>
