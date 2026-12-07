@@ -2,6 +2,10 @@
 
 ## 0.1.1
 
+- Complete the built-in Russian UI catalog, including taskbar menu, freshness, forecast labels, dashboard and notifications; keep source English, Windows automatic selection and user language overrides.
+- Refresh open dashboard/history/report windows on language change and localize known driver details only for presentation.
+- Add localization coverage and language-selection regression tests.
+
 - Identify the Custom Edition in the Windows context menu and executable metadata.
 - Repair inherited Linux CMake linking, input-report control method and package file paths; run Linux assertions even in Release configuration.
 - Align Linux package version with CUSTOM_VERSION.

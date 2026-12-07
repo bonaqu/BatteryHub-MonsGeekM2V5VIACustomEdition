@@ -461,7 +461,7 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
             std::tm tmVal{};
             localtime_s(&tmVal, &t);
             wchar_t dateBuf[32]{};
-            wcsftime(dateBuf, 32, T(L"%m/%d"), &tmVal);
+            wcsftime(dateBuf, 32, i18n::ActiveCode() == L"ru" ? L"%d.%m" : L"%m/%d", &tmVal);
 
             std::wstring range = std::to_wstring(sess.startPercent) + L"% → " + std::to_wstring(sess.endPercent) + L"%";
             std::wstring dur = TF(L"{minutes} min", { { L"minutes", std::to_wstring(sess.durationMinutes) } });
@@ -570,7 +570,7 @@ void PaintChargingHistory(HWND w, HDC dc, const RECT& area) {
         std::tm tmVal{};
         localtime_s(&tmVal, &t);
         wchar_t dateBuf[64]{};
-        wcsftime(dateBuf, 64, T(L"%Y-%m-%d %H:%M"), &tmVal);
+        wcsftime(dateBuf, 64, i18n::ActiveCode() == L"ru" ? L"%d.%m.%Y %H:%M" : L"%Y-%m-%d %H:%M", &tmVal);
 
         std::wstring levelStr = std::to_wstring(s.startPercent) + L"% → " + std::to_wstring(s.endPercent) + L"% (+" +
                                 std::to_wstring(s.endPercent - s.startPercent) + L"%)";

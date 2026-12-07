@@ -26,7 +26,7 @@ $settings = 'HKCU:\Software\WirelessBattery'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $historyDir = Join-Path $env:LOCALAPPDATA 'WirelessBattery'
 $history = Join-Path $historyDir 'battery_history.tsv'
-foreach ($path in @($uninstallKey,$alternateKey,$allUsersKey,$allUsersAlt,$settings,$historyDir)) {
+foreach ($path in @($uninstallKey,$alternateKey,$allUsersKey,$allUsersAlt,$settings,$history)) {
     if (Test-Path -LiteralPath $path) { throw "Non-clean smoke-test runner: $path" }
 }
 if ((Get-ItemProperty -LiteralPath $runKey -Name WirelessBattery -ErrorAction SilentlyContinue) -or
@@ -126,6 +126,7 @@ try {
     New-Item -Path $settings -Force | Out-Null
     New-ItemProperty -LiteralPath $settings -Name AutoCheckMonsGeekUpdates -PropertyType DWord -Value 0 -Force | Out-Null
     New-ItemProperty -LiteralPath $settings -Name CustomEditionCiSentinel -PropertyType String -Value 'preserve-me' -Force | Out-Null
+    # Update-controller tests may already have created the empty download root.
     New-Item -ItemType Directory -Force $historyDir | Out-Null
     [IO.File]::WriteAllText($history, "CI sentinel - do not load in GUI")
     $historyHash = (Get-FileHash -LiteralPath $history -Algorithm SHA256).Hash

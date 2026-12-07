@@ -711,9 +711,11 @@ void Show(HWND owner, const std::wstring& key, const std::wstring& displayName) 
 void RefreshLanguage() {
     if (!g_view || !IsWindow(g_view)) return;
     SetWindowTextW(g_view, (std::wstring(T(L"Battery history")) + L" - " + g_name).c_str());
-    for (const auto& item : {std::pair<HWND, const wchar_t*>{g_btn24, T(L"Last 24 hours")},
-                             {g_btn7, T(L"Last 7 days")}, {g_btn30, T(L"Last 30 days")},
-                             {g_btnClear, T(L"Clear device history")}, {g_btnDashboard, T(L"Return to dashboard")}}) {
+    const std::pair<HWND, const wchar_t*> buttons[] = {
+        {g_btn24, T(L"Last 24 hours")}, {g_btn7, T(L"Last 7 days")}, {g_btn30, T(L"Last 30 days")},
+        {g_btnClear, T(L"Clear device history")}, {g_btnDashboard, T(L"Return to dashboard")}
+    };
+    for (const auto& item : buttons) {
         if (item.first) {
             SetWindowTextW(item.first, item.second);
             InvalidateRect(item.first, nullptr, TRUE);
