@@ -5,6 +5,7 @@
 #include "device_aliases.h"
 #include "i18n.h"
 #include "chart_policy.h"
+#include "dashboard_layout.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -22,6 +23,10 @@ HWND g_dashWnd = nullptr;
 
 int g_selectedTab = 0; // 0: Overview, 1: Details, 2: Comparison, 3: Charging History
 int g_selectedDeviceIndex = 0;
+int g_zoom = 100;
+int g_scroll = 0;
+int g_contentHeight = 0;
+int g_wheelRemainder = 0;
 DeviceKind g_filterKind = DeviceKind::Other;
 
 std::vector<DeviceStatus> g_devices;
@@ -59,7 +64,7 @@ HFONT g_fontSmall = nullptr;
 
 int Ui(HWND w, int logical) {
     UINT dpi = w ? GetDpiForWindow(w) : 96;
-    return MulDiv(logical, dpi ? static_cast<int>(dpi) : 96, 96);
+    return MulDiv(logical, (dpi ? static_cast<int>(dpi) : 96) * g_zoom, 9600);
 }
 
 void ApplyTheme(HWND w) {
@@ -76,12 +81,80 @@ void ApplyTheme(HWND w) {
 }
 
 HFONT CreateFontScaled(HWND w, int points, int weight) {
-    HDC dc = GetDC(w);
-    int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSY) : 96;
-    if (dc) ReleaseDC(w, dc);
-    return CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0, weight, FALSE, FALSE, FALSE,
+    int dpi = w ? (int)GetDpiForWindow(w) : 96;
+    return CreateFontW(-MulDiv(points, std::max(96, dpi) * g_zoom, 7200), 0, 0, 0, weight, FALSE, FALSE, FALSE,
                        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+}
+
+void CreateFonts(HWND w) {
+    for (HFONT font : {g_fontRegular,g_fontBold,g_fontTitle,g_fontValue,g_fontSmall})
+        if (font) DeleteObject(font);
+    g_fontRegular = CreateFontScaled(w,10,FW_NORMAL);
+    g_fontBold = CreateFontScaled(w,10,FW_SEMIBOLD);
+    g_fontTitle = CreateFontScaled(w,14,FW_SEMIBOLD);
+    g_fontValue = CreateFontScaled(w,16,FW_BOLD);
+    g_fontSmall = CreateFontScaled(w,9,FW_NORMAL);
+}
+int NavHeight(HWND w) { return Ui(w,88); }
+dashboard_layout::Grid OverviewGrid(HWND w,int width) {
+    return dashboard_layout::Cards(width,Ui(w,14),Ui(w,14),Ui(w,350),Ui(w,190));
+}
+bool TwoColumns(HWND w,int width) { return dashboard_layout::TwoColumns(width,Ui(w,900)); }
+int ComponentHeight(HWND w,size_t count) { return Ui(w,std::max(100,54+(int)count*22)); }
+
+int ContentHeight(HWND w,int width) {
+    const int pad = Ui(w,18);
+    switch (g_selectedTab) {
+        case 0: return std::max(Ui(w,120),dashboard_layout::GridHeight(OverviewGrid(w,width),g_devices.size()));
+        case 1: {
+            if (g_devices.empty() || g_selectedDeviceIndex < 0 || g_selectedDeviceIndex >= (int)g_devices.size()) return Ui(w,120);
+            const auto& d = g_devices[g_selectedDeviceIndex];
+            int left = Ui(w,142+157), right = Ui(w,202+180+12);
+            if (!d.batteries.empty()) left += ComponentHeight(w,d.batteries.size()) + Ui(w,12);
+            return pad + Ui(w,112) + (TwoColumns(w,width)?std::max(left,right):left+right) + pad;
+        }
+        case 2: return 2*pad + Ui(w,64+62+36+48*(int)g_devices.size()+24);
+        case 3: return 2*pad + Ui(w,64+38+42*(int)battery_intelligence::GetAllChargingHistory().size()+72);
+    }
+    return Ui(w,120);
+}
+void UpdateScroll(HWND w) {
+    RECT client{}; GetClientRect(w,&client);
+    const int viewport = std::max(0,(int)client.bottom-NavHeight(w));
+    g_contentHeight = ContentHeight(w,(int)client.right);
+    g_scroll = dashboard_layout::ClampScroll(g_scroll,g_contentHeight,viewport);
+    SCROLLINFO si{sizeof(si),SIF_RANGE|SIF_PAGE|SIF_POS|SIF_DISABLENOSCROLL};
+    si.nMin=0; si.nMax=std::max(0,g_contentHeight-1); si.nPage=(UINT)viewport; si.nPos=g_scroll;
+    SetScrollInfo(w,SB_VERT,&si,TRUE);
+}
+void ScrollTo(HWND w,int value) {
+    g_scroll=value; UpdateScroll(w); InvalidateRect(w,nullptr,FALSE);
+}
+void ChangeZoom(HWND w,int value) {
+    const int zoom=dashboard_layout::Zoom(value);
+    if (zoom==g_zoom) return;
+    g_scroll=MulDiv(g_scroll,zoom,g_zoom);
+    g_zoom=zoom;
+    DWORD stored=(DWORD)zoom;
+    RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\WirelessBattery",L"DashboardZoom",REG_DWORD,&stored,sizeof(stored));
+    CreateFonts(w); UpdateScroll(w); InvalidateRect(w,nullptr,TRUE);
+}
+RECT TabRect(HWND w,int width,int index) {
+    const int gap=Ui(w,6), margin=Ui(w,12);
+    const int available=std::max(4,width-2*margin-3*gap);
+    const int x=margin+(available*index)/4+index*gap;
+    return RECT{x,Ui(w,43),margin+(available*(index+1))/4+index*gap,Ui(w,78)};
+}
+RECT ZoomRect(HWND w,int width,int offset) {
+    const int right=width-Ui(w,12+offset);
+    return RECT{right-Ui(w,28),Ui(w,8),right,Ui(w,34)};
+}
+template <size_t N>
+RECT ColumnRect(const RECT& row,const int (&cuts)[N],size_t column,int inset) {
+    const int w=row.right-row.left;
+    return RECT{row.left+MulDiv(w,cuts[column],1000)+inset,row.top,
+                row.left+MulDiv(w,cuts[column+1],1000)-inset,row.bottom};
 }
 
 void RoundedRect(HDC dc, const RECT& r, COLORREF fill, COLORREF outline, int radius = 10) {
@@ -175,19 +248,19 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
         return;
     }
 
-    const int pad = Ui(w, 14);
-    const int cardW = Ui(w, 390);
-    const int cardH = Ui(w, 175);
-    const int cols = std::max<int>(1, static_cast<int>(area.right - area.left - pad) / (cardW + pad));
+    const auto grid = OverviewGrid(w,area.right-area.left);
+    const int pad=grid.pad, cardW=grid.width, cardH=grid.height, cols=grid.columns;
+    RECT viewport{}; GetClientRect(w,&viewport);
 
     for (size_t i = 0; i < g_devices.size(); ++i) {
         const auto& d = g_devices[i];
         int col = static_cast<int>(i % cols);
         int row = static_cast<int>(i / cols);
 
-        int left = area.left + pad + col * (cardW + pad);
-        int top = area.top + pad + row * (cardH + pad);
-        if (top + cardH > area.bottom + 100) break; // clipped
+        int left = area.left + pad + col * (cardW + grid.gap);
+        int top = area.top + pad + row * (cardH + grid.gap);
+        if (top+cardH < NavHeight(w)) continue;
+        if (top > viewport.bottom) break;
 
         RECT cardRect{ left, top, left + cardW, top + cardH };
         bool isSelected = (static_cast<int>(i) == g_selectedDeviceIndex);
@@ -204,7 +277,7 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
         // Header: Kind icon + Name
         SelectObject(dc, g_fontBold);
         std::wstring title = KindIcon(d.kind) + L"  " + d.name;
-        RECT nameRect{ left + Ui(w, 20), top + Ui(w, 12), left + cardW - Ui(w, 100), top + Ui(w, 36) };
+        RECT nameRect{ left + Ui(w, 20), top + Ui(w, 12), left + cardW - Ui(w, 140), top + Ui(w, 36) };
         Text(dc, title, nameRect, P().text);
 
         // Status badge on top right
@@ -212,6 +285,9 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
         COLORREF statusColor = P().muted;
         if (!d.connected) {
             statusStr = T(L"Disconnected");
+            statusColor = P().muted;
+        } else if (d.cachedReading || d.pollDeferred) {
+            statusStr = T(L"Last known value");
             statusColor = P().muted;
         } else if (d.full || (d.charging && d.percent >= 100)) {
             statusStr = T(L"Fully charged ✓");
@@ -279,7 +355,9 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
         // Drain rate & remaining runtime summary
         auto drain = battery_intelligence::CalculateDrainRate(d.key, d.name, samples, d.percent, d.charging, now);
         std::wstring statsLine;
-        if (drain.hasData) {
+        if (d.cachedReading || d.pollDeferred || d.asleep || !d.connected) {
+            statsLine = T(L"No recent readings");
+        } else if (drain.hasData) {
             statsLine = TF(L"Drain: {rate} · Remaining: ~{hrs} h", {
                 { L"rate", drain.rateLabel },
                 { L"hrs", std::to_wstring(static_cast<int>(std::round(drain.hoursRemaining))) }
@@ -301,7 +379,7 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
 }
 
 void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
-    if (g_devices.empty() || g_selectedDeviceIndex >= static_cast<int>(g_devices.size())) {
+    if (g_devices.empty() || g_selectedDeviceIndex < 0 || g_selectedDeviceIndex >= static_cast<int>(g_devices.size())) {
         RECT r = area;
         SelectObject(dc, g_fontRegular);
         Text(dc, T(L"No device selected."), r, P().muted, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
@@ -328,7 +406,7 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
     Text(dc, headTitle, nameRect, P().text);
 
     SelectObject(dc, g_fontRegular);
-    std::wstring sub = T(d.via) + L"  •  " + (d.connected ? T(L"Connected") : T(L"Disconnected")) +
+    std::wstring sub = T(d.via) + L"  •  " + (d.cachedReading || d.pollDeferred ? T(L"Last known value") : d.connected ? T(L"Connected") : T(L"Disconnected")) +
                        (d.charging ? (L"  •  " + std::wstring(T(L"Charging ⚡"))) : L"");
     RECT subRect{ headCard.left + Ui(w, 18), y + Ui(w, 50), headCard.right - Ui(w, 160), y + Ui(w, 75) };
     Text(dc, sub, subRect, P().muted);
@@ -343,7 +421,8 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
     y += Ui(w, 112);
 
     // Two-column layout for details
-    int colW = (area.right - area.left - 3 * pad) / 2;
+    const bool two = TwoColumns(w,area.right-area.left);
+    int colW = two ? (area.right-area.left-3*pad)/2 : area.right-area.left-2*pad;
 
     // Left Column: Intelligence, Drain Rate, Runtime & Health
     int leftX = area.left + pad;
@@ -356,14 +435,15 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
     Text(dc, T(L"Battery Drain Rate"), RECT{ drainCard.left + Ui(w, 14), leftY + Ui(w, 10), drainCard.right - Ui(w, 14), leftY + Ui(w, 32) }, P().muted);
 
     SelectObject(dc, g_fontRegular);
-    if (drain.hasData) {
+    if (drain.hasData && !d.cachedReading && !d.pollDeferred && d.connected && !d.asleep) {
         SelectObject(dc, g_fontValue);
         Text(dc, drain.rateLabel, RECT{ drainCard.left + Ui(w, 14), leftY + Ui(w, 32), drainCard.right - Ui(w, 14), leftY + Ui(w, 62) }, P().blue);
         SelectObject(dc, g_fontSmall);
         Text(dc, drain.summaryMessage, RECT{ drainCard.left + Ui(w, 14), leftY + Ui(w, 64), drainCard.right - Ui(w, 14), leftY + Ui(w, 118) }, P().text, DT_LEFT | DT_WORDBREAK);
     } else {
         SelectObject(dc, g_fontRegular);
-        std::wstring msg = drain.statusReason.empty() ? T(L"Insufficient reliable history.") : drain.statusReason;
+        std::wstring msg = d.cachedReading || d.pollDeferred || !d.connected || d.asleep ? T(L"No recent readings") :
+            drain.statusReason.empty() ? T(L"Insufficient reliable history.") : drain.statusReason;
         Text(dc, msg, RECT{ drainCard.left + Ui(w, 14), leftY + Ui(w, 40), drainCard.right - Ui(w, 14), leftY + Ui(w, 80) }, P().muted);
     }
     leftY += Ui(w, 142);
@@ -404,7 +484,8 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
 
     // Multi-battery component card if applicable
     if (!d.batteries.empty()) {
-        RECT compCard{ leftX, leftY, leftX + colW, leftY + Ui(w, 100) };
+        const int componentHeight = ComponentHeight(w,d.batteries.size());
+        RECT compCard{ leftX, leftY, leftX + colW, leftY + componentHeight };
         RoundedRect(dc, compCard, P().panel, P().border, Ui(w, 12));
         SelectObject(dc, g_fontBold);
         Text(dc, T(L"Independent Battery Components"), RECT{ compCard.left + Ui(w, 14), leftY + Ui(w, 10), compCard.right - Ui(w, 14), leftY + Ui(w, 32) }, P().muted);
@@ -417,11 +498,12 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
             Text(dc, compLine, RECT{ compCard.left + Ui(w, 16), cy, compCard.right - Ui(w, 16), cy + Ui(w, 22) }, P().text);
             cy += Ui(w, 22);
         }
+        leftY += componentHeight + Ui(w,12);
     }
 
     // Right Column: Battery History & Charging Log
-    int rightX = leftX + colW + pad;
-    int rightY = y;
+    int rightX = two ? leftX+colW+pad : leftX;
+    int rightY = two ? y : leftY;
 
     // 1. History Chart Card
     RECT chartCard{ rightX, rightY, rightX + colW, rightY + Ui(w, 190) };
@@ -452,10 +534,11 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
         Text(dc, T(L"No charging sessions recorded yet."), RECT{ chgCard.left + Ui(w, 14), rowY, chgCard.right - Ui(w, 14), rowY + Ui(w, 25) }, P().muted);
     } else {
         // Table header
-        Text(dc, T(L"Date"), RECT{ chgCard.left + Ui(w, 14), rowY, chgCard.left + Ui(w, 90), rowY + Ui(w, 20) }, P().muted);
-        Text(dc, T(L"Start → End"), RECT{ chgCard.left + Ui(w, 95), rowY, chgCard.left + Ui(w, 190), rowY + Ui(w, 20) }, P().muted);
-        Text(dc, T(L"Duration"), RECT{ chgCard.left + Ui(w, 195), rowY, chgCard.left + Ui(w, 270), rowY + Ui(w, 20) }, P().muted);
-        Text(dc, T(L"Status"), RECT{ chgCard.left + Ui(w, 275), rowY, chgCard.right - Ui(w, 14), rowY + Ui(w, 20) }, P().muted);
+        const int cuts[] = {0,230,495,735,1000};
+        Text(dc, T(L"Date"), ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,0,Ui(w,4)), P().muted);
+        Text(dc, T(L"Start → End"), ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,1,Ui(w,4)), P().muted);
+        Text(dc, T(L"Duration"), ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,2,Ui(w,4)), P().muted);
+        Text(dc, T(L"Status"), ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,3,Ui(w,4)), P().muted);
         rowY += Ui(w, 22);
 
         size_t showCount = std::min<size_t>(chargeList.size(), 4);
@@ -471,10 +554,10 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
             std::wstring dur = TF(L"{minutes} min", { { L"minutes", std::to_wstring(sess.durationMinutes) } });
             std::wstring status = sess.completed ? T(L"Completed ✓") : T(L"Interrupted");
 
-            Text(dc, dateBuf, RECT{ chgCard.left + Ui(w, 14), rowY, chgCard.left + Ui(w, 90), rowY + Ui(w, 20) }, P().text);
-            Text(dc, range, RECT{ chgCard.left + Ui(w, 95), rowY, chgCard.left + Ui(w, 190), rowY + Ui(w, 20) }, P().text);
-            Text(dc, dur, RECT{ chgCard.left + Ui(w, 195), rowY, chgCard.left + Ui(w, 270), rowY + Ui(w, 20) }, P().text);
-            Text(dc, status, RECT{ chgCard.left + Ui(w, 275), rowY, chgCard.right - Ui(w, 14), rowY + Ui(w, 20) }, sess.completed ? P().green : P().muted);
+            Text(dc, dateBuf, ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,0,Ui(w,4)), P().text);
+            Text(dc, range, ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,1,Ui(w,4)), P().text);
+            Text(dc, dur, ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,2,Ui(w,4)), P().text);
+            Text(dc, status, ColumnRect(RECT{chgCard.left+Ui(w,8),rowY,chgCard.right-Ui(w,8),rowY+Ui(w,20)},cuts,3,Ui(w,4)), sess.completed ? P().green : P().muted);
             rowY += Ui(w, 22);
         }
     }
@@ -505,25 +588,29 @@ void PaintComparison(HWND w, HDC dc, const RECT& area, int64_t now) {
     y += Ui(w, 62);
 
     // Comparison Table
+    const int cuts[] = {0,370,540,755,1000};
     RECT tableHead{ area.left + pad, y, area.right - pad, y + Ui(w, 30) };
     RoundedRect(dc, tableHead, P().panel, P().border, 6);
     SelectObject(dc, g_fontBold);
-    Text(dc, T(L"Device"), RECT{ tableHead.left + Ui(w, 16), y, tableHead.left + Ui(w, 240), y + Ui(w, 30) }, P().muted);
-    Text(dc, T(L"Category"), RECT{ tableHead.left + Ui(w, 245), y, tableHead.left + Ui(w, 350), y + Ui(w, 30) }, P().muted);
-    Text(dc, T(L"Drain Rate"), RECT{ tableHead.left + Ui(w, 355), y, tableHead.left + Ui(w, 500), y + Ui(w, 30) }, P().muted);
-    Text(dc, T(L"Est. Full Runtime"), RECT{ tableHead.left + Ui(w, 505), y, tableHead.right - Ui(w, 16), y + Ui(w, 30) }, P().muted);
+    Text(dc, T(L"Device"), ColumnRect(tableHead,cuts,0,Ui(w,8)), P().muted);
+    Text(dc, T(L"Category"), ColumnRect(tableHead,cuts,1,Ui(w,8)), P().muted);
+    Text(dc, T(L"Drain Rate"), ColumnRect(tableHead,cuts,2,Ui(w,8)), P().muted);
+    Text(dc, T(L"Est. Full Runtime"), ColumnRect(tableHead,cuts,3,Ui(w,8)), P().muted);
 
     y += Ui(w, 36);
 
     SelectObject(dc, g_fontRegular);
+    RECT viewport{}; GetClientRect(w,&viewport);
     for (const auto& item : list) {
+        if (y + Ui(w,42) < NavHeight(w)) { y += Ui(w,48); continue; }
+        if (y > viewport.bottom) break;
         RECT rowRect{ area.left + pad, y, area.right - pad, y + Ui(w, 42) };
         RoundedRect(dc, rowRect, P().panel, P().grid, 6);
 
-        Text(dc, item.name, RECT{ rowRect.left + Ui(w, 16), y, rowRect.left + Ui(w, 240), y + Ui(w, 42) }, P().text);
-        Text(dc, KindToString(item.kind), RECT{ rowRect.left + Ui(w, 245), y, rowRect.left + Ui(w, 350), y + Ui(w, 42) }, P().muted);
-        Text(dc, item.rateText, RECT{ rowRect.left + Ui(w, 355), y, rowRect.left + Ui(w, 500), y + Ui(w, 42) }, item.hasData ? P().blue : P().muted);
-        Text(dc, item.runtimeText, RECT{ rowRect.left + Ui(w, 505), y, rowRect.right - Ui(w, 16), y + Ui(w, 42) }, item.hasData ? P().green : P().muted);
+        Text(dc, item.name, ColumnRect(rowRect,cuts,0,Ui(w,8)), P().text);
+        Text(dc, KindToString(item.kind), ColumnRect(rowRect,cuts,1,Ui(w,8)), P().muted);
+        Text(dc, item.rateText, ColumnRect(rowRect,cuts,2,Ui(w,8)), item.hasData ? P().blue : P().muted);
+        Text(dc, item.runtimeText, ColumnRect(rowRect,cuts,3,Ui(w,8)), item.hasData ? P().green : P().muted);
 
         y += Ui(w, 48);
     }
@@ -545,14 +632,15 @@ void PaintChargingHistory(HWND w, HDC dc, const RECT& area) {
     auto sessions = battery_intelligence::GetAllChargingHistory();
 
     // Table Header
+    const int cuts[] = {0,210,535,735,865,1000};
     RECT tableHead{ area.left + pad, y, area.right - pad, y + Ui(w, 32) };
     RoundedRect(dc, tableHead, P().panel, P().border, 6);
     SelectObject(dc, g_fontBold);
-    Text(dc, T(L"Date & Time"), RECT{ tableHead.left + Ui(w, 16), y, tableHead.left + Ui(w, 150), y + Ui(w, 32) }, P().muted);
-    Text(dc, T(L"Device"), RECT{ tableHead.left + Ui(w, 155), y, tableHead.left + Ui(w, 380), y + Ui(w, 32) }, P().muted);
-    Text(dc, T(L"Start → End Level"), RECT{ tableHead.left + Ui(w, 385), y, tableHead.left + Ui(w, 520), y + Ui(w, 32) }, P().muted);
-    Text(dc, T(L"Duration"), RECT{ tableHead.left + Ui(w, 525), y, tableHead.left + Ui(w, 620), y + Ui(w, 32) }, P().muted);
-    Text(dc, T(L"Outcome"), RECT{ tableHead.left + Ui(w, 625), y, tableHead.right - Ui(w, 16), y + Ui(w, 32) }, P().muted);
+    Text(dc, T(L"Date & Time"), ColumnRect(tableHead,cuts,0,Ui(w,8)), P().muted);
+    Text(dc, T(L"Device"), ColumnRect(tableHead,cuts,1,Ui(w,8)), P().muted);
+    Text(dc, T(L"Start → End Level"), ColumnRect(tableHead,cuts,2,Ui(w,8)), P().muted);
+    Text(dc, T(L"Duration"), ColumnRect(tableHead,cuts,3,Ui(w,8)), P().muted);
+    Text(dc, T(L"Outcome"), ColumnRect(tableHead,cuts,4,Ui(w,8)), P().muted);
 
     y += Ui(w, 38);
 
@@ -564,8 +652,10 @@ void PaintChargingHistory(HWND w, HDC dc, const RECT& area) {
     }
 
     SelectObject(dc, g_fontRegular);
-    size_t limit = std::min<size_t>(sessions.size(), 12);
-    for (size_t i = 0; i < limit; ++i) {
+    RECT viewport{}; GetClientRect(w,&viewport);
+    for (size_t i = 0; i < sessions.size(); ++i) {
+        if (y + Ui(w,36) < NavHeight(w)) { y += Ui(w,42); continue; }
+        if (y > viewport.bottom) break;
         const auto& s = sessions[i];
         RECT rowRect{ area.left + pad, y, area.right - pad, y + Ui(w, 36) };
         RoundedRect(dc, rowRect, P().panel, P().grid, 6);
@@ -581,20 +671,17 @@ void PaintChargingHistory(HWND w, HDC dc, const RECT& area) {
         std::wstring durStr = TF(L"{minutes} min", { { L"minutes", std::to_wstring(s.durationMinutes) } });
         std::wstring outStr = s.completed ? T(L"Completed ✓") : T(L"Interrupted");
 
-        Text(dc, dateBuf, RECT{ rowRect.left + Ui(w, 16), y, rowRect.left + Ui(w, 150), y + Ui(w, 36) }, P().muted);
-        Text(dc, s.deviceName, RECT{ rowRect.left + Ui(w, 155), y, rowRect.left + Ui(w, 380), y + Ui(w, 36) }, P().text);
-        Text(dc, levelStr, RECT{ rowRect.left + Ui(w, 385), y, rowRect.left + Ui(w, 520), y + Ui(w, 36) }, P().text);
-        Text(dc, durStr, RECT{ rowRect.left + Ui(w, 525), y, rowRect.left + Ui(w, 620), y + Ui(w, 36) }, P().text);
-        Text(dc, outStr, RECT{ rowRect.left + Ui(w, 625), y, rowRect.right - Ui(w, 16), y + Ui(w, 36) }, s.completed ? P().green : P().orange);
+        Text(dc, dateBuf, ColumnRect(rowRect,cuts,0,Ui(w,8)), P().muted);
+        Text(dc, s.deviceName, ColumnRect(rowRect,cuts,1,Ui(w,8)), P().text);
+        Text(dc, levelStr, ColumnRect(rowRect,cuts,2,Ui(w,8)), P().text);
+        Text(dc, durStr, ColumnRect(rowRect,cuts,3,Ui(w,8)), P().text);
+        Text(dc, outStr, ColumnRect(rowRect,cuts,4,Ui(w,8)), s.completed ? P().green : P().orange);
 
         y += Ui(w, 42);
     }
 }
 
 // ---------------- Main Paint & WndProc ----------------
-
-int NavTabStart(HWND w) { return Ui(w, 200); }
-int NavTabWidth(HWND w, int width) { return std::max(1, (width - NavTabStart(w) - Ui(w, 40)) / 4); }
 
 void PaintDashboard(HWND w) {
     PAINTSTRUCT ps{};
@@ -613,7 +700,8 @@ void PaintDashboard(HWND w) {
     FillRect(memDC, &bounds, bgBrush);
     DeleteObject(bgBrush);
 
-    int navH = Ui(w, 60);
+    UpdateScroll(w);
+    int navH = NavHeight(w);
 
     // Top Navigation Bar
     RECT navRect{ 0, 0, width, navH };
@@ -621,28 +709,32 @@ void PaintDashboard(HWND w) {
 
     // App Title on Top-Left
     SelectObject(memDC, g_fontTitle);
-    Text(memDC, T(L"BatteryHub  •  Dashboard"), RECT{ Ui(w, 14), 0, NavTabStart(w) - Ui(w, 10), navH }, P().text);
+    Text(memDC,T(L"BatteryHub  •  Dashboard"),RECT{Ui(w,14),0,width-Ui(w,160),Ui(w,40)},P().text);
+    RECT minus=ZoomRect(w,width,100), plus=ZoomRect(w,width,0);
+    RoundedRect(memDC,minus,P().btnBg,P().border,Ui(w,6));
+    RoundedRect(memDC,plus,P().btnBg,P().border,Ui(w,6));
+    Text(memDC,L"−",minus,P().text,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+    Text(memDC,L"+",plus,P().text,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+    SelectObject(memDC,g_fontRegular);
+    Text(memDC,std::to_wstring(g_zoom)+L"%",RECT{minus.right,minus.top,plus.left,minus.bottom},
+         P().muted,DT_CENTER|DT_SINGLELINE|DT_VCENTER);
 
     // Tab buttons in navigation bar
     const wchar_t* tabTitles[] = { T(L"Overview"), T(L"Device Details"), T(L"Battery Comparison"), T(L"Charging History") };
-    int tabX = NavTabStart(w);
-    int tabW = NavTabWidth(w, width);
-    int tabH = Ui(w, 36);
-    int tabY = (navH - tabH) / 2;
-
     for (int i = 0; i < 4; ++i) {
-        RECT tabR{ tabX, tabY, tabX + tabW, tabY + tabH };
+        RECT tabR=TabRect(w,width,i);
         bool isActive = (i == g_selectedTab);
         COLORREF tabBg = isActive ? P().activeTab : P().btnBg;
         COLORREF tabBorder = isActive ? P().blue : P().border;
         RoundedRect(memDC, tabR, tabBg, tabBorder, 8);
         SelectObject(memDC, isActive ? g_fontBold : g_fontRegular);
         Text(memDC, tabTitles[i], tabR, isActive ? P().blue : P().text, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        tabX += tabW + Ui(w, 10);
     }
 
     // View Content Area
-    RECT contentArea{ 0, navH, width, height };
+    RECT contentArea{0,navH-g_scroll,width,navH+g_contentHeight-g_scroll};
+    const int saved=SaveDC(memDC);
+    IntersectClipRect(memDC,0,navH,width,height);
     int64_t now = static_cast<int64_t>(std::time(nullptr));
 
     switch (g_selectedTab) {
@@ -652,6 +744,7 @@ void PaintDashboard(HWND w) {
         case 3: PaintChargingHistory(w, memDC, contentArea); break;
     }
 
+    RestoreDC(memDC,saved);
     BitBlt(screen, 0, 0, width, height, memDC, 0, 0, SRCCOPY);
     SelectObject(memDC, oldBmp);
     DeleteObject(memBitmap);
@@ -659,46 +752,28 @@ void PaintDashboard(HWND w) {
     EndPaint(w, &ps);
 }
 
-void OnClick(HWND w, int x, int y) {
-    int navH = Ui(w, 60);
-    if (y < navH) {
-        // Tab clicks
-        RECT client{};
-        GetClientRect(w, &client);
-        int tabX = NavTabStart(w);
-        int tabW = NavTabWidth(w, client.right);
-        int tabH = Ui(w, 36);
-        int tabY = (navH - tabH) / 2;
-
-        for (int i = 0; i < 4; ++i) {
-            RECT tabR{ tabX, tabY, tabX + tabW, tabY + tabH };
-            if (x >= tabR.left && x <= tabR.right && y >= tabR.top && y <= tabR.bottom) {
-                g_selectedTab = i;
-                InvalidateRect(w, nullptr, FALSE);
+void OnClick(HWND w,int x,int y) {
+    RECT client{}; GetClientRect(w,&client);
+    POINT p{x,y};
+    if (PtInRect(&client,p) && y<NavHeight(w)) {
+        const RECT minus=ZoomRect(w,client.right,100),plus=ZoomRect(w,client.right,0);
+        if (PtInRect(&minus,p)) { ChangeZoom(w,g_zoom-10); return; }
+        if (PtInRect(&plus,p)) { ChangeZoom(w,g_zoom+10); return; }
+        for (int i=0;i<4;++i) {
+            const RECT tab=TabRect(w,client.right,i);
+            if (PtInRect(&tab,p)) {
+                if (g_selectedTab!=i) { g_selectedTab=i; ScrollTo(w,0); }
                 return;
             }
-            tabX += tabW + Ui(w, 10);
         }
-    } else if (g_selectedTab == 0) {
-        // Overview card click: select device and open Details tab
-        const int pad = Ui(w, 14);
-        const int cardW = Ui(w, 390);
-        const int cardH = Ui(w, 175);
-        RECT client{};
-        GetClientRect(w, &client);
-        const int cols = std::max<int>(1, static_cast<int>(client.right - 2 * pad) / (cardW + pad));
-
-        for (size_t i = 0; i < g_devices.size(); ++i) {
-            int col = static_cast<int>(i % cols);
-            int row = static_cast<int>(i / cols);
-            int left = pad + col * (cardW + pad);
-            int top = navH + pad + row * (cardH + pad);
-
-            if (x >= left && x <= left + cardW && y >= top && y <= top + cardH) {
-                g_selectedDeviceIndex = static_cast<int>(i);
-                g_selectedTab = 1; // Switch to Details
-                InvalidateRect(w, nullptr, FALSE);
-                return;
+    } else if (g_selectedTab==0) {
+        const auto grid=OverviewGrid(w,client.right);
+        y+=g_scroll-NavHeight(w);
+        for (size_t i=0;i<g_devices.size();++i) {
+            const int col=(int)i%grid.columns,row=(int)i/grid.columns;
+            const int left=grid.pad+col*(grid.width+grid.gap),top=grid.pad+row*(grid.height+grid.gap);
+            if (x>=left && x<left+grid.width && y>=top && y<top+grid.height) {
+                g_selectedDeviceIndex=(int)i; g_selectedTab=1; ScrollTo(w,0); return;
             }
         }
     }
@@ -708,11 +783,11 @@ LRESULT CALLBACK DashboardProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CREATE: {
             ApplyTheme(w);
-            g_fontRegular = CreateFontScaled(w, 10, FW_NORMAL);
-            g_fontBold = CreateFontScaled(w, 10, FW_SEMIBOLD);
-            g_fontTitle = CreateFontScaled(w, 14, FW_SEMIBOLD);
-            g_fontValue = CreateFontScaled(w, 16, FW_BOLD);
-            g_fontSmall = CreateFontScaled(w, 9, FW_NORMAL);
+            DWORD zoom=100, bytes=sizeof(zoom);
+            RegGetValueW(HKEY_CURRENT_USER,L"Software\\WirelessBattery",L"DashboardZoom",RRF_RT_REG_DWORD,nullptr,&zoom,&bytes);
+            g_zoom=dashboard_layout::Zoom((int)zoom);
+            g_scroll=0; g_wheelRemainder=0;
+            CreateFonts(w); UpdateScroll(w);
             return 0;
         }
         case WM_SETTINGCHANGE: {
@@ -731,15 +806,45 @@ LRESULT CALLBACK DashboardProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_GETMINMAXINFO: {
             auto* info = reinterpret_cast<MINMAXINFO*>(lp);
             if (info) {
-                info->ptMinTrackSize.x = Ui(w, 820);
-                info->ptMinTrackSize.y = Ui(w, 580);
+                const int dpi=std::max(96,(int)GetDpiForWindow(w));
+                info->ptMinTrackSize.x = MulDiv(640,dpi,96);
+                info->ptMinTrackSize.y = MulDiv(480,dpi,96);
             }
             return 0;
         }
-        case WM_SIZE: {
-            InvalidateRect(w, nullptr, FALSE);
+        case WM_SIZE: { UpdateScroll(w); InvalidateRect(w,nullptr,FALSE); return 0; }
+        case WM_DPICHANGED: {
+            auto* rc=reinterpret_cast<RECT*>(lp);
+            if (rc) SetWindowPos(w,nullptr,rc->left,rc->top,rc->right-rc->left,rc->bottom-rc->top,SWP_NOZORDER|SWP_NOACTIVATE);
+            CreateFonts(w); UpdateScroll(w); InvalidateRect(w,nullptr,TRUE); return 0;
+        }
+        case WM_MOUSEWHEEL: {
+            g_wheelRemainder += GET_WHEEL_DELTA_WPARAM(wp);
+            const int steps=g_wheelRemainder/WHEEL_DELTA;
+            g_wheelRemainder%=WHEEL_DELTA;
+            if (GET_KEYSTATE_WPARAM(wp)&MK_CONTROL) ChangeZoom(w,g_zoom+steps*10);
+            else ScrollTo(w,g_scroll-steps*Ui(w,72));
             return 0;
         }
+        case WM_VSCROLL: {
+            SCROLLINFO si{sizeof(si),SIF_ALL}; GetScrollInfo(w,SB_VERT,&si);
+            int next=g_scroll;
+            switch(LOWORD(wp)) {
+                case SB_LINEUP: next-=Ui(w,32); break;
+                case SB_LINEDOWN: next+=Ui(w,32); break;
+                case SB_PAGEUP: next-=(int)si.nPage; break;
+                case SB_PAGEDOWN: next+=(int)si.nPage; break;
+                case SB_THUMBTRACK: case SB_THUMBPOSITION: next=si.nTrackPos; break;
+                case SB_TOP: next=0; break; case SB_BOTTOM: next=si.nMax; break;
+            }
+            ScrollTo(w,next); return 0;
+        }
+        case WM_KEYDOWN:
+            if (wp==VK_ADD || wp==VK_SUBTRACT || wp==VK_OEM_PLUS || wp==VK_OEM_MINUS) {
+                ChangeZoom(w,g_zoom+((wp==VK_ADD||wp==VK_OEM_PLUS)?10:-10)); return 0;
+            }
+            if (wp==VK_HOME || wp==VK_END) { ScrollTo(w,wp==VK_HOME?0:g_contentHeight); return 0; }
+            break;
         case WM_PAINT: {
             PaintDashboard(w);
             return 0;
@@ -783,10 +888,10 @@ void Show(HWND owner) {
     RegisterClassExW(&wc);
 
     RECT bounds{ 0, 0, 960, 680 };
-    AdjustWindowRectEx(&bounds, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_APPWINDOW);
+    AdjustWindowRectEx(&bounds, WS_OVERLAPPEDWINDOW|WS_VSCROLL, FALSE, WS_EX_APPWINDOW);
 
     g_dashWnd = CreateWindowExW(WS_EX_APPWINDOW, kDashboardClass, T(L"BatteryHub Dashboard"),
-                                WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                                WS_OVERLAPPEDWINDOW|WS_VSCROLL, CW_USEDEFAULT, CW_USEDEFAULT,
                                 bounds.right - bounds.left, bounds.bottom - bounds.top,
                                 owner, nullptr, inst, nullptr);
 
@@ -814,12 +919,14 @@ bool IsOpen() {
 }
 
 void UpdateDevices(const std::vector<DeviceStatus>& devices, const battery_history::Store& store) {
+    const std::wstring selected = g_selectedDeviceIndex>=0 && g_selectedDeviceIndex<(int)g_devices.size()
+        ? g_devices[g_selectedDeviceIndex].key : L"";
     g_devices = devices;
     g_store = store;
-    if (g_selectedDeviceIndex >= static_cast<int>(g_devices.size())) {
-        g_selectedDeviceIndex = 0;
-    }
+    g_selectedDeviceIndex=0;
+    for (size_t i=0;i<g_devices.size();++i) if (g_devices[i].key==selected) { g_selectedDeviceIndex=(int)i; break; }
     if (g_dashWnd && IsWindow(g_dashWnd)) {
+        UpdateScroll(g_dashWnd);
         InvalidateRect(g_dashWnd, nullptr, FALSE);
     }
 }
@@ -829,6 +936,7 @@ void SelectDevice(const std::wstring& key) {
         if (g_devices[i].key == key) {
             g_selectedDeviceIndex = static_cast<int>(i);
             g_selectedTab = 1; // Details tab
+            g_scroll = 0;
             if (g_dashWnd && IsWindow(g_dashWnd)) {
                 InvalidateRect(g_dashWnd, nullptr, FALSE);
             }

@@ -50,6 +50,8 @@ test: test-update-core test-update-win test-update-signature test-i18n
 	./build/history_model_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/chart_policy_test.cpp -o build/chart_policy_test.exe
 	./build/chart_policy_test.exe
+	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/dashboard_layout_test.cpp -o build/dashboard_layout_test.exe
+	./build/dashboard_layout_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/runtime_estimate_test.cpp -o build/runtime_estimate_test.exe
 	./build/runtime_estimate_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/charge_estimate_test.cpp -o build/charge_estimate_test.exe

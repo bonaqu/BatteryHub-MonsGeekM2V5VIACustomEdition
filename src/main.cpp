@@ -1190,7 +1190,11 @@ void OnResults(std::vector<DeviceStatus>& results) {
     }
     if (dashboard::IsOpen()) {
         std::vector<DeviceStatus> live;
-        for (const auto& [key, e] : g_entries) live.push_back(e.st);
+        for (const auto& [key, e] : g_entries) {
+            auto d=e.st;
+            if (d.connected && !reading_freshness::Confirmed(d) && e.lastPct>=0) { d.percent=e.lastPct; d.cachedReading=true; }
+            live.push_back(std::move(d));
+        }
         dashboard::UpdateDevices(live, battery_history::GetStore());
     }
     Reconcile();  // react to the new device list now, not at the next timer tick
