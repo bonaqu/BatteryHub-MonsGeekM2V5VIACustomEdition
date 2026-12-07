@@ -5,6 +5,7 @@
 // Portable C++17: no Windows APIs and no I/O.
 #include <algorithm>
 #include <cstdint>
+#include "devices.h"
 
 namespace reading_freshness {
 
@@ -32,6 +33,21 @@ inline State Classify(std::uint64_t lastTick, std::uint64_t now, std::uint64_t p
     const auto age = AgeMs(lastTick, now);
     if (age >= std::max(kStaleAfterMs, 3 * pollMs)) return State::Stale;
     if (age >= std::max(kDelayedAfterMs, 2 * pollMs)) return State::Delayed;
+    return State::Fresh;
+}
+
+inline bool Confirmed(const DeviceStatus& s) {
+    return !s.pollDeferred && !s.cachedReading && Confirmed(s.percent, s.connected, s.asleep);
+}
+
+// Last host response is not a device sample timestamp. Missing polls and explicit offline
+// states can downgrade freshness even before the normal age threshold.
+inline State Assess(const DeviceStatus& s, std::uint64_t lastTick, std::uint64_t now,
+                    std::uint64_t pollMs, unsigned missed) {
+    if (!lastTick || now < lastTick) return State::Unknown;
+    const auto age = Classify(lastTick, now, pollMs);
+    if (!s.connected || s.asleep || missed >= 2 || age == State::Stale) return State::Stale;
+    if (!Confirmed(s) || missed || age == State::Delayed) return State::Delayed;
     return State::Fresh;
 }
 

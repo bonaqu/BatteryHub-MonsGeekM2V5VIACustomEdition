@@ -17,5 +17,15 @@ int main() {
     assert(Classify(1, 1 + 90 * min, 30 * min) == State::Stale);
     assert(AgeMs(100, 50) == 0 && AgeMinutes(1, 1 + 5 * min) == 5);
     assert(Confirmed(50, true, false) && !Confirmed(50, true, true) && !Confirmed(-1, true, false) && !Confirmed(50, false, false));
+    DeviceStatus s; s.percent = 50;
+    assert(Confirmed(s));
+    assert(Assess(s, 100, 200, poll, 0) == State::Fresh);
+    s.cachedReading = true; assert(!Confirmed(s));
+    assert(Assess(s, 100, 200, poll, 1) == State::Delayed);
+    assert(Assess(s, 100, 200, poll, 2) == State::Stale);
+    s.pollDeferred = true; assert(!Confirmed(s));
+    s.asleep = true; assert(Assess(s, 100, 200, poll, 0) == State::Stale);
+    s.asleep = false; s.connected = false; assert(Assess(s, 100, 200, poll, 0) == State::Stale);
+    assert(Assess(s, 200, 100, poll, 0) == State::Unknown);
     std::puts("reading_freshness_test: ok");
 }

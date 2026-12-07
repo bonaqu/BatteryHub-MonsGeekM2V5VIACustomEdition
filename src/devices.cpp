@@ -7,6 +7,7 @@
 #include <cwchar>
 
 #include "battery_history.h"
+#include "adaptive_poll.h"
 #include "drivers/drivers.h"
 #include "report.h"
 #include "hid.h"
@@ -36,9 +37,95 @@ std::vector<std::pair<USHORT, USHORT>> IgnoredDevices() {
     return out;
 }
 
+// Conservative receiver isolation. Only the exact known single-receiver layouts below are
+// eligible for individual backoff. Other drivers retain their upstream behavior.
+struct ReceiverCache {
+    adaptive_poll::ReceiverPolicy policy;
+    std::vector<std::wstring> topology;
+    DeviceStatus last;
+    bool known = false;
+
+    void Reset() { policy.Reset(); topology.clear(); last = {}; known = false; }
+
+    void Poll(PollContext& ctx, void (*driver)(PollContext&), USHORT vid,
+              bool (*isReceiver)(const HidColl&), bool adaptive, bool force, std::uint64_t interval) {
+        std::vector<std::wstring> topologyNow;
+        const HidColl* raw = nullptr;
+        bool ambiguous = false;
+        for (const auto& c : ctx.colls) {
+            if (c.vid != vid) continue;
+            topologyNow.push_back(c.path);
+            if (isReceiver(c)) {
+                if (raw) ambiguous = true;
+                raw = &c;
+            }
+        }
+        // Never skip on a cable, multiple receivers, changed topology or an already claimed device.
+        if (raw) for (const auto& c : ctx.colls)
+            if (c.vid == vid && (c.pid != raw->pid ||
+                (vid == 0x342D && c.iface == 1 && c.page() == 0xFF60 && c.usage() == 0x0061)))
+                ambiguous = true;
+        if (!adaptive || !raw || ambiguous || ctx.IsClaimed(vid, raw->pid)) {
+            Reset();
+            driver(ctx);
+            return;
+        }
+        std::sort(topologyNow.begin(), topologyNow.end());
+        if (topologyNow != topology) { Reset(); topology = std::move(topologyNow); }
+        const USHORT pid = raw->pid;
+        const auto now = GetTickCount64();
+        auto unavailable = [&](bool deferred) {
+            DeviceStatus s = last;
+            s.percent = -1;
+            s.levelText.clear();
+            s.detail.clear();
+            s.batteries.clear();
+            s.charging = s.full = false;
+            s.cachedReading = true;
+            s.pollDeferred = deferred;
+            // Do not infer sleep from silence.
+            if (!deferred) s.asleep = false;
+            ctx.Add(s, vid, pid);
+        };
+        if (known && !policy.Due(now, interval, force)) {
+            unavailable(true);
+            return;
+        }
+        const size_t start = ctx.out.size();
+        driver(ctx);
+        if (ctx.out.size() == start + 1 && ctx.IsClaimed(vid, pid)) {
+            last = ctx.out.back();
+            known = true;
+            policy.Observe(adaptive_poll::Active(last), now);
+        } else if (ctx.out.size() == start && known && !ctx.IsClaimed(vid, pid)) {
+            policy.Observe(false, now);
+            last.asleep = false;
+            unavailable(false);
+        } else {
+            Reset();  // shared/multi-device results must not be cached
+        }
+    }
+};
+ReceiverCache g_monsgeekReceiver, g_wlmouseReceiver;
+
+bool MonsGeekReceiver(const HidColl& c) {
+    return c.pid == 0xE4D3 && c.iface == 2 && c.page() == 0xFF60 && c.usage() == 0x0061 &&
+           c.inLen() == 33 && c.outLen() == 33 && c.featLen() == 0;
+}
+bool WLMouseReceiver(const HidColl& c) {
+    switch (c.pid) {
+        case 0xA856: case 0xA860: case 0xA868: case 0xA870: case 0xA878:
+        case 0xA880: case 0xA883: case 0xA885: break;
+        default: return false;
+    }
+    return c.page() == 0xFFFF && c.featLen() >= 65;
+}
+
 }  // namespace
 
-std::vector<DeviceStatus> PollAllDevices() {
+std::vector<DeviceStatus> PollAllDevices() { return PollAllDevices(false, true, 60000); }
+
+std::vector<DeviceStatus> PollAllDevices(bool adaptive, bool force, std::uint64_t intervalMs) {
     PollContext ctx;
     ctx.seenBefore = &battery_history::KeysAtStartup();
     ctx.colls = EnumHid();
@@ -79,7 +166,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollEndgame(ctx);
     PollEndgameWe(ctx);
     PollVaxee(ctx);
-    PollWlmouse(ctx);
+    g_wlmouseReceiver.Poll(ctx, PollWlmouse, 0x36A7, WLMouseReceiver, adaptive, force, intervalMs);
     PollFinalmouse(ctx);
     PollScyrox(ctx);
     PollNinjutso(ctx);
@@ -89,7 +176,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollRongyuan(ctx);
     PollVgnClient(ctx);  // VGN: after the drivers that already claim VGN ids (320F ATK keyboards, 3554 Kysona/AULA, 3151 Rongyuan)
     PollSonix(ctx);
-    PollMonsGeekM2(ctx);
+    g_monsgeekReceiver.Poll(ctx, PollMonsGeekM2, 0x342D, MonsGeekReceiver, adaptive, force, intervalMs);
     PollViaDongle(ctx);
     PollSemico(ctx);
     PollAjazzAk992(ctx);
@@ -167,6 +254,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollArmorX(ctx);  // claims 045E:0B12 so the Xbox fallback skips the dongle's fake "Full" (PR #145)
     PollXInput(ctx);
     PollUnsupported(ctx);  // menu only: "No battery info"
+    for (auto& s : ctx.out) if (s.key == L"monsgeek:342D:E4D3") s.sampleAgeUnknown = true;
     return ctx.out;
 }
 

@@ -35,10 +35,18 @@ struct DeviceStatus {
     bool hasCapacity = false;               // capacities below are reported by the hardware (PR #3946)
     uint32_t designCapacityMwh = 0;
     uint32_t fullChargeCapacityMwh = 0;
+    // Host polling metadata, not protocol data. A deferred poll is not a measurement.
+    bool pollDeferred = false;
+    bool cachedReading = false;
+    bool sampleAgeUnknown = false;  // receiver supplies no sample timestamp
 };
 
 // Queries every supported device. Blocking (can take a second or two); call from a worker thread.
 std::vector<DeviceStatus> PollAllDevices();
+#ifdef _WIN32
+// GUI-only adaptive mode; the CLI always makes a full, immediate query.
+std::vector<DeviceStatus> PollAllDevices(bool adaptive, bool force, std::uint64_t intervalMs);
+#endif
 
 // Prints every HID collection (for adding support for new devices).
 std::wstring DumpHidCollections();
