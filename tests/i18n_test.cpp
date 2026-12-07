@@ -22,7 +22,7 @@ int main() {
     assert(i18n::ActiveCode() == L"ru");
     assert(!i18n::Rtl());
     assert(std::wstring(T(L"Display settings")) == L"Настройки отображения");
-    assert(std::wstring(T(L"Battery tracking")) == L"Отслеживание аккумулятора");
+    assert(std::wstring(T(L"Battery tracking")) == L"Отслеживание батареи");
     assert(std::wstring(T(L"Last 24 hours and forecast")) == L"За 24 часа и прогноз");
     assert(std::wstring(T(L"Connection: {connection}")) == L"Подключение: {connection}");
     assert(TF(L"Last reading: {age}", {{L"age", TF(L"{count} min ago", {{L"count", L"1"}})}})
