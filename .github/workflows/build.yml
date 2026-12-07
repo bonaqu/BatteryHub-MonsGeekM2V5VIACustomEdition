@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new Custom Edition prerelease after all tests pass
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -21,14 +26,14 @@ jobs:
           msystem: MINGW64
           install: mingw-w64-x86_64-gcc make
 
-      - name: Select custom version (upstream auto-updates disabled)
+      - name: Select custom version (independent update channel)
         id: version
         shell: pwsh
         run: |
           $version = (Get-Content CUSTOM_VERSION -Raw).Trim()
           if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Invalid CUSTOM_VERSION' }
           "WB_VERSION=$version" >> $env:GITHUB_ENV
-          "WB_CHANNEL=test" >> $env:GITHUB_ENV
+          "WB_CHANNEL=custom" >> $env:GITHUB_ENV
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Build Windows x64 application
@@ -73,7 +78,7 @@ jobs:
 
   release:
     needs: build
-    if: github.repository == 'bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd.' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd.' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -102,4 +107,4 @@ jobs:
             echo "Tag already exists without a release. Review its target manually."
             exit 1
           fi
-          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "BatteryHub MonsGeek Custom Edition $VERSION" --notes "Unofficial experimental build for the MonsGeek M2 V5 VIA US ANSI with the separately built custom keyboard firmware. Read README.md or README.ru.md before flashing. Firmware modification and recovery are at your own risk. No automatic flashing; upstream automatic updates are disabled. The original owner-tested driver displayed battery levels and discharge dynamics on one real keyboard. This CI-built package still requires a hardware smoke test. / Неофициальная экспериментальная сборка. Инструкция и предупреждения — в README.ru.md. Прошивка клавиатуры только на свой риск."
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "BatteryHub MonsGeek Custom Edition $VERSION" --notes "Unofficial experimental build for the MonsGeek M2 V5 VIA US ANSI with the separately built custom keyboard firmware. Read README.md or README.ru.md before flashing. Firmware modification and recovery are at your own risk. No automatic flashing. Update checks use this fork only; installation requires a separately signed release manifest. The original owner-tested driver displayed battery levels and discharge dynamics on one real keyboard. This CI-built package still requires a hardware smoke test. / Неофициальная экспериментальная сборка. Инструкция и предупреждения — в README.ru.md. Прошивка клавиатуры только на свой риск."

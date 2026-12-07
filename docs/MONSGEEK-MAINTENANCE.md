@@ -1,11 +1,11 @@
 # Custom Edition maintenance / Сопровождение
 
-This fork preserves upstream BatteryHub's GPL-3.0 license, existing drivers, settings identity and history. The upstream README snapshot is retained in README.upstream.md. The custom desktop application uses the test update channel: upstream automatic updates must not overwrite the added driver. It does not have a signed automatic updater of its own.
+This fork preserves upstream BatteryHub's GPL-3.0 license, existing drivers, settings identity and history. The upstream README snapshot is retained in README.upstream.md. The custom desktop application uses CHANNEL=custom. It checks only this fork's releases, not upstream, and offers in-app installation only when a trusted public key and signed release manifest are configured. Dev/test builds have no update checks.
 
 ## Build and release
 
 - Version for this edition: CUSTOM_VERSION, independent of upstream release numbering.
-- Build Windows x64 with the existing MinGW-w64 Makefile, using CHANNEL=test.
+- Build Windows x64 with the existing MinGW-w64 Makefile, using CHANNEL=custom.
 - The automated build must run the full upstream test suite, the MonsGeek C++ fake-HID regression and the Python diagnostic self-test before packaging. Artifacts are unsigned and intended as experimental releases; verify SHA256SUMS.txt.
 - A release must include the desktop corresponding source (the exact tagged commit and build scripts), LICENSE and third-party notices, plus the bundled HeadsetControl corresponding source if included. The separate QMK patch and pinned source are documented in firmware/VALIDATION.md. No automated flashing.
 - Review installer behavior: shared AppId/settings are retained deliberately to allow replacing the installed edition. Do not run original and custom GUI instances in parallel. Do not remove shared settings unintentionally.
@@ -35,8 +35,8 @@ If upstream already exists, skip remote add. Choose a new branch name if it exis
 Do not silently replace the pinned keyboard source; a firmware change is a separate review and hardware-test project.
 
 ~~~bash
-make -j4 VERSION=0.1.0 CHANNEL=test
-make test VERSION=0.1.0 CHANNEL=test
+make -j4 VERSION=0.1.0 CHANNEL=custom
+make test VERSION=0.1.0 CHANNEL=custom
 python tools/MonsGeek-custom-battery-check.py --self-test
 git diff --check
 git push -u origin sync/upstream-review
@@ -46,8 +46,36 @@ Open a PR against this fork's main. Inspect CI and test the actual receiver with
 
 ## По-русски
 
-Обновления оригинала переносим только в отдельную ветку, проверяем конфликты, тесты и поведение на реальном устройстве. После проверки — PR в main. Не перезаписываем main принудительно. Не обновляем исходники или прошивку клавиатуры автоматически. Сохраняем драйвер, тесты, инструкции RU/EN, условия лицензии и отдельный канал сборки. Автоматический официальный апдейтер отключён; устанавливайте проверенные обновления этого форка вручную.
+Обновления оригинала переносим только в отдельную ветку, проверяем конфликты, тесты и поведение на реальном устройстве. После проверки — PR в main. Не перезаписываем main принудительно. Не обновляем исходники или прошивку клавиатуры автоматически. Сохраняем драйвер, тесты, инструкции RU/EN, условия лицензии и отдельный канал сборки. Апдейтер проверяет только релизы форка. Установка из приложения требует собственного ключа и подписи манифеста; без них используйте ручную установку. Прошивка никогда не обновляется автоматически.
 
 ## CI release policy
 
-On main, the custom Windows workflow builds and runs tests, creates a portable ZIP, installer, corresponding-source ZIP and SHA-256 manifest. It publishes an experimental prerelease once per CUSTOM_VERSION as monsgeek-v<VERSION>. Subsequent pushes with the same version build artifacts without replacing the existing release. PR builds cannot publish. Use Actions > Custom Edition build and release > Run workflow if a manual build is needed. This is separate from upstream's tags and release notifications. Never enable the stable channel here.
+On main, the custom Windows workflow builds and runs tests, creates a portable ZIP, installer, corresponding-source ZIP and SHA-256 manifest. Pushes and PRs build/test and upload artifacts only. Run Actions > Custom Edition build and release > Run workflow on main with publish enabled to publish an experimental prerelease once per CUSTOM_VERSION as monsgeek-v<VERSION>. Existing releases are never replaced automatically. PR builds cannot publish. This is separate from upstream's tags and release notifications. Never enable the stable channel here.
+
+
+<a id="release-signing"></a>
+
+## Independent signing / Собственная подпись релизов
+
+The original upstream public key is deliberately removed. A new clone starts with an empty trusted-key list: automatic release checks work, but no unsigned installer can be executed by the update mechanism. A custom build never queries the original release feed. Both the downloader and the elevated-install helper verify the independent signature, matching the version-specific installer hash and byte count.
+
+**One-time bootstrap (repository owner only, on a trusted Windows PC):**
+
+1. Before producing the first public release, create a fresh clone of this fork.
+2. Run the following in PowerShell in that clone:
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\new-release-key.ps1
+~~~
+
+3. Set a strong password locally. The private key is encrypted outside the repository at %USERPROFILE%\.batteryhub-monsgeek\release-key.wbk. Back it up securely. **Never send the private key or password to chat, GitHub or CI.**
+4. Commit/push only src/update_public_key.h (public key). The first installed build must include it. If a keyless build was installed, upgrade it manually once to a build carrying the key.
+5. Run the Custom Edition workflow on main. Download the new release's manifest and all files listed in it to an ordinary folder. Audit the source/build and asset checksums before signing. From the trusted clone:
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\sign-release.ps1 -Version 0.1.0 -SumsFile "D:\release\SHA256SUMS.txt"
+~~~
+
+The script verifies the local assets and requests explicit confirmation and the key password. Upload only SHA256SUMS.txt.sig to the matching release. Never reuse an upstream key, sign unknown binaries, or trust an altered manifest. For every new version repeat only the release audit/sign/upload step. The initial workflow publishes a prerelease; the release checker selects the highest newer valid monsgeek-v tag from the most recent 20 release records, including prereleases. Draft and unrelated tags are ignored; exact repository URLs and installer names are validated. Unsigned releases are announced but installable only by manual download. No unattended execution.
+
+**По-русски:** один раз создайте собственный ключ локально, передайте в репозиторий только открытый ключ (src/update_public_key.h). Закрытый ключ и пароль оставьте у себя. Для каждого нового релиза скачайте и проверьте перечисленные в SHA256SUMS.txt файлы, подпишите манифест скриптом sign-release.ps1 и добавьте к релизу только SHA256SUMS.txt.sig. Встроенный механизм выполнит проверку подписи и контрольной суммы и предложит установку с подтверждением. Пока ключ не настроен, работают проверка обновлений и переход на релиз, но автоматическое выполнение установщика заблокировано.

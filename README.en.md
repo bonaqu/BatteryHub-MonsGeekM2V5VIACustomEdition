@@ -143,15 +143,15 @@ Expect a signature-valid response and a reported percentage or an explicit unava
 
 Check the [Actions page](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./actions) for the latest successful custom build, and the [Releases page](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases) for published custom packages. Do not download the upstream release expecting support for this keyboard. The app package contains no auto-flasher; the firmware is a separate manual operation.
 
-The desktop project retains the original BatteryHub functionality, settings and device drivers. The fork uses a non-official update channel so automatic upstream installation does not remove our patch.
+The desktop project retains the original BatteryHub functionality, settings and device drivers. CHANNEL=custom checks **only this fork's releases** (monsgeek-v… tags). Upstream updates are never offered. In-app installation requires a trusted owner public key and a valid SHA256SUMS.txt.sig; unsigned releases remain manual downloads. Keyboard firmware is never updated automatically.
 
 To reproduce the tested Windows build manually, install MinGW-w64/Make (our QMK MSYS installation already supplied x86_64-w64-mingw32 and windres). In QMK MSYS, from the fork root:
 
 ~~~bash
 g++ -dumpmachine
 windres --version
-make -j4 VERSION=0.1.0 CHANNEL=test
-make test VERSION=0.1.0 CHANNEL=test
+make -j4 VERSION=0.1.0 CHANNEL=custom
+make test VERSION=0.1.0 CHANNEL=custom
 ./BatteryHub.exe --list
 ~~~
 
@@ -161,7 +161,7 @@ WLMouse Beast MAX  [2.4 GHz receiver]  96%   (wlmouse:A880)
 MonsGeek M2 V5 VIA  [2.4 GHz receiver]  100%   (monsgeek:342D:E4D3)
 ~~~
 
-Run the new BatteryHub.exe. It can also be installed using the custom installer when a successful package is available. The installer uses the upstream app identity intentionally for upgrade compatibility; stock and custom instances are not designed to run simultaneously. If you already have BatteryHub installed, you can instead replace only its executable after closing it. Preserve a copy of the old EXE until the new one works. Example (adjust paths, run PowerShell as administrator only when required):
+Run the new BatteryHub.exe. It can also be installed using the custom installer when a successful package is available. The installer retains the upstream AppId, previous install scope and directory when the registered installation is found, and closes the old instance before replacement. Verify the destination matches your current installation; for portable or nonstandard installs use the manual EXE replacement below. Stock and custom instances are not designed to run simultaneously. No firmware is flashed by setup. If you already have BatteryHub installed, you can instead replace only its executable after closing it. Preserve a copy of the old EXE until the new one works. Example (adjust paths, run PowerShell as administrator only when required):
 
 ~~~powershell
 $old = 'D:\Program Files\Wireless Battery\BatteryHub.exe'
@@ -174,7 +174,7 @@ Start-Process $old
 Get-Process BatteryHub | Select-Object Id,Path
 ~~~
 
-The Start menu shortcut and existing settings stay at their original location when only the executable is replaced. Do not uninstall the upstream app first if preserving settings is important: the upstream uninstaller can clear shared settings. A custom build does not use the official signed auto-update channel.
+The Start menu shortcut and existing settings stay at their original location when only the executable is replaced. Do not uninstall the upstream app first if preserving settings is important: the upstream uninstaller can clear shared settings. The Custom Edition uninstaller preserves shared preferences and history. Custom release builds use the independent fork update channel; development/test builds do not check for releases.
 
 <a id="recovery"></a>
 
@@ -205,6 +205,8 @@ Review %TEMP%\MonsGeek-BatteryHub-trace.txt and run BatteryHub.exe --dump if nee
 <a id="maintenance"></a>
 
 ## Updates, source and licensing
+
+Manual and periodic update checks query this fork. The in-app installer is offered only with a trusted public key and signed checksum manifest, and runs only after the user confirms. Otherwise use the release page. See [owner signing instructions](docs/MONSGEEK-MAINTENANCE.md#release-signing). There is no unattended installation.
 
 The custom app is an independent fork, not a MonsGeek product and not a release by the original BatteryHub maintainer. Upstream changes should be merged on a temporary branch and reviewed, especially driver dispatch, the firmware signature check and updater behavior. See [maintenance guide](docs/MONSGEEK-MAINTENANCE.md). The firmware source is pinned separately and is never automatically updated or flashed.
 

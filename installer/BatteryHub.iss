@@ -13,8 +13,12 @@ AppId={{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}
 AppName=BatteryHub
 AppVersion={#AppVersion}
 AppVerName=BatteryHub - MonsGeek M2 V5 VIA Custom Edition {#AppVersion}
-AppPublisher=BatteryHub contributors; Custom Edition by bonaqu
+AppPublisher=BatteryHub contributors (Custom Edition by bonaqu)
 DefaultDirName={autopf}\BatteryHub
+; Keep the original application identity to migrate existing installs in place.
+UsePreviousAppDir=yes
+UsePreviousPrivileges=yes
+UsePreviousTasks=yes
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
@@ -26,20 +30,22 @@ OutputDir={#Root}\dist
 OutputBaseFilename=BatteryHub-Setup-{#AppVersion}
 SetupIconFile={#Root}\res\app.ico
 UninstallDisplayIcon={app}\BatteryHub.exe
-UninstallDisplayName=BatteryHub
+UninstallDisplayName=BatteryHub - MonsGeek M2 V5 VIA Custom Edition
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
-; English, or Simplified Chinese on a Chinese Windows (PR #43); no language prompt.
+; Select English, Russian or Simplified Chinese according to Windows / user choice.
 ShowLanguageDialog=auto
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "chinesesimp"; MessagesFile: "Languages\ChineseSimplified.isl"
 
 [CustomMessages]
 english.AutostartTask=Start BatteryHub when I sign in to Windows
+russian.AutostartTask=Запускать BatteryHub при входе в Windows
 chinesesimp.AutostartTask=登录 Windows 时启动 BatteryHub
 
 [Tasks]
@@ -90,7 +96,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if IsUpdate() and not QuitRunningApp() then
+  if not QuitRunningApp() then
     Result := 'BatteryHub could not close. Close it and try updating again.';
 end;
 
@@ -177,8 +183,6 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssInstall) and not IsUpdate() then
-    QuitRunningApp();  { upgrade: close the old version so its files can be replaced }
   if CurStep = ssPostInstall then
     MigrateAutostart();
   if (CurStep = ssPostInstall) and not IsUpdate() then
@@ -196,6 +200,6 @@ begin
   if CurUninstallStep = usPostUninstall then
   begin
     RemoveOwnAutostart();
-    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\WirelessBattery');
+    { Keep shared preferences and history; the original edition may be reinstalled. }
   end;
 end;
