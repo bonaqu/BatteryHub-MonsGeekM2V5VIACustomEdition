@@ -141,7 +141,7 @@ py -3 .\tools\MonsGeek-custom-battery-check.py
 
 ## Шаг 3. Установка BatteryHub Custom Edition
 
-Готовые сборки ищите во вкладках [Actions](../../actions) и [Releases](../../releases). Используйте только сборки этого форка, а не оригинальный BatteryHub в расчёте на поддержку кастомного протокола. Установщик приложения не прошивает клавиатуру.
+Готовые сборки ищите во вкладках [Actions](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./actions) и [Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases). Используйте только сборки этого форка, а не оригинальный BatteryHub в расчёте на поддержку кастомного протокола. Установщик приложения не прошивает клавиатуру.
 
 Форк сохраняет возможности оригинального приложения и все прежние драйверы. Официальное автоматическое обновление отключено, чтобы оно не затёрло нашу модификацию.
 
@@ -213,4 +213,4 @@ MONSGEEK_BATTERY_TRACE=1 ./BatteryHub.exe --list
 
 Модификация bonaqu от 7 декабря 2026 года. BatteryHub распространяется по [GPL-3.0](LICENSE); исходные лицензии, авторство и уведомления сохранены. Патч прошивки относится к [исходникам QMK MonsGeek](https://github.com/MonsGeek/qmk_firmware/tree/1cdb8864a8d5155c529102fb2b1f3acd35ec844a), для изменённых файлов применяются условия GPL-2.0-or-later. Заводской бинарник и фирменный флешер здесь не распространяются.
 
-Спасибо **krisgfx9**, всем участникам BatteryHub и разработчикам QMK/MonsGeek. Все возможности и список устройств исходного приложения — в [оригинальном README](README.upstream.md). О проблемах кастомной редакции сообщайте в [Issues этого форка](../../issues).
+Спасибо **krisgfx9**, всем участникам BatteryHub и разработчикам QMK/MonsGeek. Все возможности и список устройств исходного приложения — в [оригинальном README](README.upstream.md). О проблемах кастомной редакции сообщайте в [Issues этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./issues).

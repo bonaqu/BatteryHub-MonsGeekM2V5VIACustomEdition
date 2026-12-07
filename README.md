@@ -141,7 +141,7 @@ Expect a signature-valid response and a reported percentage or an explicit unava
 
 ## Step 3 — Install the desktop application
 
-Check the [Actions page](../../actions) for the latest successful custom build, and the [Releases page](../../releases) for published custom packages. Do not download the upstream release expecting support for this keyboard. The app package contains no auto-flasher; the firmware is a separate manual operation.
+Check the [Actions page](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./actions) for the latest successful custom build, and the [Releases page](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases) for published custom packages. Do not download the upstream release expecting support for this keyboard. The app package contains no auto-flasher; the firmware is a separate manual operation.
 
 The desktop project retains the original BatteryHub functionality, settings and device drivers. The fork uses a non-official update channel so automatic upstream installation does not remove our patch.
 
@@ -210,4 +210,4 @@ The custom app is an independent fork, not a MonsGeek product and not a release 
 
 Modified by bonaqu, December 7, 2026. BatteryHub remains under [GPL-3.0](LICENSE); original notices and credits are retained. The firmware patch modifies [MonsGeek's QMK fork](https://github.com/MonsGeek/qmk_firmware/tree/1cdb8864a8d5155c529102fb2b1f3acd35ec844a), under its applicable GPL-2.0-or-later source terms. The original source and full revision are linked; the patch is separate from the desktop app. No proprietary vendor recovery binary or bundled vendor flasher is distributed here.
 
-Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek firmware contributors. Original features, supported-device list and attribution: [README.upstream.md](README.upstream.md). Report issues specific to this modification in [this fork](../../issues); do not assume upstream supports custom firmware.
+Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek firmware contributors. Original features, supported-device list and attribution: [README.upstream.md](README.upstream.md). Report issues specific to this modification in [this fork](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./issues); do not assume upstream supports custom firmware.

@@ -47,3 +47,7 @@ Open a PR against this fork's main. Inspect CI and test the actual receiver with
 ## По-русски
 
 Обновления оригинала переносим только в отдельную ветку, проверяем конфликты, тесты и поведение на реальном устройстве. После проверки — PR в main. Не перезаписываем main принудительно. Не обновляем исходники или прошивку клавиатуры автоматически. Сохраняем драйвер, тесты, инструкции RU/EN, условия лицензии и отдельный канал сборки. Автоматический официальный апдейтер отключён; устанавливайте проверенные обновления этого форка вручную.
+
+## CI release policy
+
+On main, the custom Windows workflow builds and runs tests, creates a portable ZIP, installer, corresponding-source ZIP and SHA-256 manifest. It publishes an experimental prerelease once per CUSTOM_VERSION as monsgeek-v<VERSION>. Subsequent pushes with the same version build artifacts without replacing the existing release. PR builds cannot publish. Use Actions > Custom Edition build and release > Run workflow if a manual build is needed. This is separate from upstream's tags and release notifications. Never enable the stable channel here.

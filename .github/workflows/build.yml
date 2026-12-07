@@ -1,97 +1,105 @@
-name: build
+name: Custom Edition build and release
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
-# Read-only by default: builds of pull requests cannot change the repository or releases.
 permissions:
   contents: read
 
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      # Actions are pinned to exact commits so a moved tag cannot swap in different code.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
         with:
           msystem: MINGW64
           install: mingw-w64-x86_64-gcc make
 
-      - name: Select version and update channel
+      - name: Select custom version (upstream auto-updates disabled)
+        id: version
         shell: pwsh
         run: |
-          $version = '0.0.0'
-          $channel = 'dev'
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            $version = $env:GITHUB_REF_NAME.Substring(1)
-            if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Unsupported release tag' }
-            if ($env:GITHUB_REPOSITORY -eq 'krisgfx9/Wireless-Device-Battery-Monitor') { $channel = 'stable' }
-          }
+          $version = (Get-Content CUSTOM_VERSION -Raw).Trim()
+          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Invalid CUSTOM_VERSION' }
           "WB_VERSION=$version" >> $env:GITHUB_ENV
-          "WB_CHANNEL=$channel" >> $env:GITHUB_ENV
+          "WB_CHANNEL=test" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Build BatteryHub.exe
+      - name: Build Windows x64 application
         shell: msys2 {0}
-        run: make VERSION="$WB_VERSION" CHANNEL="$WB_CHANNEL"
+        run: make -j2 VERSION="$WB_VERSION" CHANNEL="$WB_CHANNEL"
 
-      - name: Test device protocols and Windows updater
+      - name: Run upstream and MonsGeek C++ regression tests
         shell: msys2 {0}
         run: make test VERSION="$WB_VERSION" CHANNEL="$WB_CHANNEL"
+
+      - name: Test Python protocol diagnostic
+        shell: pwsh
+        run: python tools/MonsGeek-custom-battery-check.py --self-test
 
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y
 
-      - name: Build installer and portable zip
+      - name: Build custom installer and portable ZIP
         shell: pwsh
         run: |
           ./installer/build-installer.ps1 -Version $env:WB_VERSION
+          Rename-Item "dist/BatteryHub-Setup-$env:WB_VERSION.exe" "BatteryHub-MonsGeek-Setup-$env:WB_VERSION.exe"
+          Rename-Item "dist/BatteryHub-$env:WB_VERSION-portable.zip" "BatteryHub-MonsGeek-$env:WB_VERSION-portable.zip"
 
-      - name: Fetch HeadsetControl source (GPL corresponding source for the bundled binary)
+      - name: Include corresponding source and verify dependency
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/Sapd/HeadsetControl/releases/download/4.3.0/headsetcontrol-4.3.0.tar.gz -OutFile dist/headsetcontrol-4.3.0.tar.gz
-          if ((Get-FileHash dist/headsetcontrol-4.3.0.tar.gz -Algorithm SHA256).Hash -ne '918dcacf8aef347744b36b2d259d76880fa64b3869f0f8ef26b6576b873d28a7') { throw 'checksum mismatch' }
+          if ((Get-FileHash dist/headsetcontrol-4.3.0.tar.gz -Algorithm SHA256).Hash -ne '918dcacf8aef347744b36b2d259d76880fa64b3869f0f8ef26b6576b873d28a7') { throw 'HeadsetControl source checksum mismatch' }
+          git archive --format=zip --output="dist/BatteryHub-MonsGeek-$env:WB_VERSION-source.zip" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
+          $files = Get-ChildItem dist -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name
+          $sums = foreach ($file in $files) { "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($file.Name)" }
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path dist).Path 'SHA256SUMS.txt'), (($sums -join [char]10) + [char]10), [Text.UTF8Encoding]::new($false))
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: BatteryHub
+          name: BatteryHub-MonsGeek
           path: dist/*
+          if-no-files-found: error
 
-  # Only this job can publish, and only for version tags pushed by the maintainer.
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd.' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: read  # the Discord announcement reads merged PR titles
+    concurrency:
+      group: custom-release-${{ needs.build.outputs.version }}
+      cancel-in-progress: false
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: BatteryHub
+          name: BatteryHub-MonsGeek
           path: dist
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          files: dist/*
-          append_body: true
-          body: |
-            Enjoying BatteryHub? Support it on [Ko-fi](https://ko-fi.com/krisgfx), [PayPal](https://www.paypal.com/paypalme/krisgfx) or [GitHub Sponsors](https://github.com/sponsors/krisgfx9).
-
-      # Announce the release on Discord: first what changed, then the newly supported devices.
-      # The webhook lives in the DISCORD_WEBHOOK repository secret, never in the code. A failed post
-      # does not fail the release.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - name: Announce on Discord
-        continue-on-error: true
+      - name: Verify release package and publish new version once
+        shell: bash
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/discord-release.py --tag "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          tag="monsgeek-v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; bump CUSTOM_VERSION for the next release."
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag already exists without a release. Review its target manually."
+            exit 1
+          fi
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "BatteryHub MonsGeek Custom Edition $VERSION" --notes "Unofficial experimental build for the MonsGeek M2 V5 VIA US ANSI with the separately built custom keyboard firmware. Read README.md or README.ru.md before flashing. Firmware modification and recovery are at your own risk. No automatic flashing; upstream automatic updates are disabled. The original owner-tested driver displayed battery levels and discharge dynamics on one real keyboard. This CI-built package still requires a hardware smoke test. / Неофициальная экспериментальная сборка. Инструкция и предупреждения — в README.ru.md. Прошивка клавиатуры только на свой риск."
