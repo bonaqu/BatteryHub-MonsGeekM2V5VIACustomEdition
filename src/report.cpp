@@ -399,6 +399,9 @@ HWND g_wnd;
 HFONT g_font;
 std::vector<Candidate> g_cands;
 bool g_scanned = false, g_sending = false, g_quitOnClose = false;
+std::wstring g_statusKey = L"Scanning your devices...";
+std::unique_ptr<SendResult> g_lastSendResult;
+std::vector<std::pair<HWND, std::wstring>> g_staticLabels;
 
 std::wstring Text(int id) {
     HWND h = GetDlgItem(g_wnd, id);
@@ -441,7 +444,16 @@ void UpdatePreview() {
     EnableWindow(GetDlgItem(g_wnd, IDC_SEND), !g_sending && DeviceChosen() && r.model.size() >= 2);
 }
 
-void SetStatus(const std::wstring& s) { SetDlgItemTextW(g_wnd, IDC_STATUS, s.c_str()); }
+void SetStatusKey(const wchar_t* key) {
+    g_statusKey = key;
+    g_lastSendResult.reset();
+    SetDlgItemTextW(g_wnd, IDC_STATUS, T(g_statusKey).c_str());
+}
+void SetSendStatus(const SendResult& result) {
+    g_lastSendResult = std::make_unique<SendResult>(result);
+    g_statusKey.clear();
+    SetDlgItemTextW(g_wnd, IDC_STATUS, ResultMessage(result).c_str());
+}
 
 void OnDeviceChanged() {
     const Candidate* c = Selected();
@@ -454,17 +466,17 @@ void OnDeviceChanged() {
     UpdatePreview();
 }
 
-void FillDevices() {
+void FillDevices(bool resetStatus = true) {
     HWND cb = GetDlgItem(g_wnd, IDC_DEVICE);
     SendMessageW(cb, CB_RESETCONTENT, 0, 0);
     for (const auto& c : g_cands) {
         wchar_t ids[16];
         swprintf(ids, 16, L"%04X:%04X", c.vid, c.pid);
-        SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)(c.name + L"  (" + ids + L")").c_str());
+        SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)((c.name == L"Unknown device" ? T(c.name) : c.name) + L"  (" + ids + L")").c_str());
     }
     SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)T(L"My device is not in this list"));
     EnableWindow(cb, TRUE);
-    SetStatus(T(L"Pick the device that isn't shown. Devices with a vendor-specific interface are listed first."));
+    if (resetStatus) SetStatusKey(L"Pick the device that isn't shown. Devices with a vendor-specific interface are listed first.");
     UpdatePreview();
 }
 
@@ -484,38 +496,46 @@ void MakeFont() {
     g_font = CreateFontIndirectW(&ncm.lfMessageFont);
 }
 
+HWND AddLabel(const wchar_t* cls, const wchar_t* key, DWORD style, int id, int x, int y, int w, int h) {
+    HWND control = Add(cls, T(key), style, id, x, y, w, h);
+    g_staticLabels.emplace_back(control, key);
+    return control;
+}
+
 void CreateControls() {
+    g_staticLabels.clear();
+    g_statusKey = L"Scanning your devices...";
+    g_lastSendResult.reset();
     MakeFont();
     const int L = 16, W = 428;
-    Add(L"STATIC",
-        T(L"Is one of your devices not shown? Pick it below and send it to us. It goes on the public request list at "
-          L"krisgfx.com/tools, and we'll look into supporting it."),
+    AddLabel(L"STATIC", L"Is one of your devices not shown? Pick it below and send it to us. It goes on the public request list at "
+          L"krisgfx.com/tools, and we'll look into supporting it.",
         0, -1, L, 12, W, 56);
-    Add(L"STATIC", T(L"Device"), 0, -1, L, 74, W, 18);
+    AddLabel(L"STATIC", L"Device", 0, -1, L, 74, W, 18);
     HWND dev = Add(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, IDC_DEVICE, L, 92, W, 300);
     SendMessageW(dev, CB_ADDSTRING, 0, (LPARAM)T(L"Scanning devices..."));
     SendMessageW(dev, CB_SETCURSEL, 0, 0);
     EnableWindow(dev, FALSE);
-    Add(L"STATIC", T(L"Device name (as it's sold)"), 0, -1, L, 124, W, 18);
+    AddLabel(L"STATIC", L"Device name (as it's sold)", 0, -1, L, 124, W, 18);
     HWND model = Add(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, IDC_MODEL, L, 142, W, 24, WS_EX_CLIENTEDGE);
     SendMessageW(model, EM_LIMITTEXT, 80, 0);
-    Add(L"STATIC", T(L"Type"), 0, -1, L, 174, W, 18);
+    AddLabel(L"STATIC", L"Type", 0, -1, L, 174, W, 18);
     HWND type = Add(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_TABSTOP, IDC_TYPE, L, 192, 200, 200);
     for (auto t : kTypes) SendMessageW(type, CB_ADDSTRING, 0, (LPARAM)T(t));  // shown translated, sent in English
     SendMessageW(type, CB_SETCURSEL, 4, 0);
-    Add(L"STATIC", T(L"Your name (optional, kept private and never shown)"), 0, -1, L, 224, W, 18);
+    AddLabel(L"STATIC", L"Your name (optional, kept private and never shown)", 0, -1, L, 224, W, 18);
     HWND name = Add(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, IDC_NAME, L, 242, W, 24, WS_EX_CLIENTEDGE);
     SendMessageW(name, EM_LIMITTEXT, 40, 0);
-    Add(L"STATIC", T(L"Anything else we should know? (optional)"), 0, -1, L, 274, W, 18);
+    AddLabel(L"STATIC", L"Anything else we should know? (optional)", 0, -1, L, 274, W, 18);
     HWND notes = Add(WC_EDITW, L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP, IDC_NOTES, L, 292, W, 54,
                      WS_EX_CLIENTEDGE);
     SendMessageW(notes, EM_LIMITTEXT, 200, 0);
-    Add(L"STATIC", T(L"This is exactly what will be sent:"), 0, -1, L, 354, W, 18);
+    AddLabel(L"STATIC", L"This is exactly what will be sent:", 0, -1, L, 354, W, 18);
     Add(WC_EDITW, L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_TABSTOP, IDC_PREVIEW, L, 372, W, 110, WS_EX_CLIENTEDGE);
     Add(L"STATIC", T(L"Scanning your devices..."), 0, IDC_STATUS, L, 490, W, 36);
-    Add(WC_BUTTONW, T(L"Copy full report"), WS_TABSTOP, IDC_COPY, L, 532, 226, 28);
-    Add(WC_BUTTONW, T(L"Send"), BS_DEFPUSHBUTTON | WS_TABSTOP, IDC_SEND, L + W - 186, 532, 90, 28);
-    Add(WC_BUTTONW, T(L"Close"), WS_TABSTOP, IDCANCEL, L + W - 90, 532, 90, 28);
+    AddLabel(WC_BUTTONW, L"Copy full report", WS_TABSTOP, IDC_COPY, L, 532, 226, 28);
+    AddLabel(WC_BUTTONW, L"Send", BS_DEFPUSHBUTTON | WS_TABSTOP, IDC_SEND, L + W - 186, 532, 90, 28);
+    AddLabel(WC_BUTTONW, L"Close", WS_TABSTOP, IDCANCEL, L + W - 90, 532, 90, 28);
     EnableWindow(GetDlgItem(g_wnd, IDC_SEND), FALSE);
 }
 
@@ -618,7 +638,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SENT: {
             std::unique_ptr<SendResult> s((SendResult*)lp);
             g_sending = false;
-            SetStatus(ResultMessage(*s));
+            SetSendStatus(*s);
             UpdatePreview();
             return 0;
         }
@@ -626,7 +646,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             std::unique_ptr<std::wstring> s((std::wstring*)lp);
             CopyToClipboard(*s);
             EnableWindow(GetDlgItem(h, IDC_COPY), TRUE);
-            SetStatus(T(L"The full report is copied. Paste it into a GitHub issue if we ask for more details."));
+            SetStatusKey(L"The full report is copied. Paste it into a GitHub issue if we ask for more details.");
             return 0;
         }
         case WM_COMMAND: {
@@ -638,13 +658,13 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if ((id == IDC_SEND || id == IDOK) && IsWindowEnabled(GetDlgItem(h, IDC_SEND))) {
                 g_sending = true;
                 EnableWindow(GetDlgItem(h, IDC_SEND), FALSE);
-                SetStatus(T(L"Sending..."));
+                SetStatusKey(L"Sending...");
                 StartThread(SendThread, new SendJob{ h, CurrentRequest() });
                 return 0;
             }
             if (id == IDC_COPY) {
                 EnableWindow(GetDlgItem(h, IDC_COPY), FALSE);
-                SetStatus(T(L"Collecting the full report (this takes about 10 seconds)..."));
+                SetStatusKey(L"Collecting the full report (this takes about 10 seconds)...");
                 const Candidate* c = Selected();
                 std::wstring header = L"BatteryHub device report\nWindows build " + WindowsBuild() + L"\n";
                 if (c) {
@@ -664,6 +684,8 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             g_wnd = nullptr;
             g_cands.clear();
             g_scanned = g_sending = false;
+            g_staticLabels.clear();
+            g_lastSendResult.reset();
             if (g_font) { DeleteObject(g_font); g_font = nullptr; }
             if (g_quitOnClose) PostQuitMessage(0);  // opened with --report: the process ends with the window
             else memory_trim::Soon();
@@ -718,6 +740,31 @@ void Show(HINSTANCE inst, HWND owner) {
     if (!h) return;
     ShowWindow(h, SW_SHOW);
     SetForegroundWindow(h);
+}
+
+void RefreshLanguage() {
+    if (!g_wnd || !IsWindow(g_wnd)) return;
+    SetWindowTextW(g_wnd, (std::wstring(L"BatteryHub: ") + T(L"request support for a device")).c_str());
+    for (const auto& [control, key] : g_staticLabels)
+        if (control) SetWindowTextW(control, T(key).c_str());
+    HWND dev = GetDlgItem(g_wnd, IDC_DEVICE);
+    int selected = (int)SendMessageW(dev, CB_GETCURSEL, 0, 0);
+    if (g_scanned) {
+        FillDevices(false);
+        SendMessageW(dev, CB_SETCURSEL, selected, 0);
+    } else {
+        SendMessageW(dev, CB_RESETCONTENT, 0, 0);
+        SendMessageW(dev, CB_ADDSTRING, 0, (LPARAM)T(L"Scanning devices..."));
+        SendMessageW(dev, CB_SETCURSEL, 0, 0);
+    }
+    HWND type = GetDlgItem(g_wnd, IDC_TYPE);
+    int kind = (int)SendMessageW(type, CB_GETCURSEL, 0, 0);
+    SendMessageW(type, CB_RESETCONTENT, 0, 0);
+    for (auto key : kTypes) SendMessageW(type, CB_ADDSTRING, 0, (LPARAM)T(key));
+    SendMessageW(type, CB_SETCURSEL, kind, 0);
+    const auto status = g_lastSendResult ? ResultMessage(*g_lastSendResult) : T(g_statusKey);
+    SetDlgItemTextW(g_wnd, IDC_STATUS, status.c_str());
+    UpdatePreview();
 }
 
 bool PreTranslate(MSG* msg) { return g_wnd && IsDialogMessageW(g_wnd, msg); }

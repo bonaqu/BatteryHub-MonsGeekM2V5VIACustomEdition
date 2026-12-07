@@ -666,7 +666,14 @@ std::wstring EstimatedRuntimeText(const std::wstring& key) {
     if (key.empty()) return {};
     const int64_t now = UtcNow();
     const auto samples = g_demo ? DemoSamples(key, now) : g_store.For(key, now - kRetentionSeconds, now);
-    return CompactRuntimeText(EstimateRuntime(samples, now));
+    const auto compact = CompactRuntimeText(EstimateRuntime(samples, now));
+    if (compact == L"<1h") return T(L"<1h");
+    if (compact.size() > 2 && compact[0] == L'~') {
+        const auto count = compact.substr(1, compact.size() - 2);
+        if (compact.back() == L'd') return TF(L"~{count}d", { { L"count", count } });
+        if (compact.back() == L'h') return TF(L"~{count}h", { { L"count", count } });
+    }
+    return compact;
 }
 
 void Show(HWND owner, const std::wstring& key, const std::wstring& displayName) {
@@ -700,6 +707,19 @@ void Show(HWND owner, const std::wstring& key, const std::wstring& displayName) 
     UpdateWindow(g_view);
     SetForegroundWindow(g_view);
     (void)owner; // viewer is independent of the hidden tray message window
+}
+void RefreshLanguage() {
+    if (!g_view || !IsWindow(g_view)) return;
+    SetWindowTextW(g_view, (std::wstring(T(L"Battery history")) + L" - " + g_name).c_str());
+    for (const auto& item : {std::pair<HWND, const wchar_t*>{g_btn24, T(L"Last 24 hours")},
+                             {g_btn7, T(L"Last 7 days")}, {g_btn30, T(L"Last 30 days")},
+                             {g_btnClear, T(L"Clear device history")}, {g_btnDashboard, T(L"Return to dashboard")}}) {
+        if (item.first) {
+            SetWindowTextW(item.first, item.second);
+            InvalidateRect(item.first, nullptr, TRUE);
+        }
+    }
+    InvalidateRect(g_view, nullptr, TRUE);
 }
 void SetDashboardOpener(void (*open)(const std::wstring& key)) { g_openDashboard = open; }
 const Store& GetStore() { return g_store; }

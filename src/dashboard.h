@@ -16,6 +16,8 @@ void Show(HWND owner = nullptr);
 
 // Closes the dashboard window if open.
 void Close();
+// Refresh already open UI when the active language changes.
+void RefreshLanguage();
 
 // Returns true if the dashboard window is currently open.
 bool IsOpen();

@@ -34,6 +34,10 @@ void Init();
 std::vector<Language> Available();
 // The saved choice: empty = follow the Windows display language.
 std::wstring Choice();
+// Resolved display language (en for source English).
+std::wstring ActiveCode();
+// Presentation-only translation of canonical driver detail text.
+std::wstring DeviceDetail(const std::wstring& detail);
 // Saves the choice ("" = automatic) and switches to it.
 void SetChoice(const std::wstring& code);
 // True for right-to-left languages (Hebrew, Arabic): menus are laid out from the right.

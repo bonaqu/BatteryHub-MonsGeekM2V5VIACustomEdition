@@ -32,6 +32,7 @@ std::wstring EstimatedRuntimeText(const std::wstring& key);
 void Show(HWND owner, const std::wstring& key, const std::wstring& displayName);
 // What the viewer's "Return to dashboard" button calls, with the shown device's key; the viewer then closes.
 void SetDashboardOpener(void (*open)(const std::wstring& key));
+void RefreshLanguage();
 // The in-memory sample store, for the device dashboard (PR #3946).
 const Store& GetStore();
 // The viewer's "Estimated time to empty" as text ("~2 d 5 h"), or empty when there is none.

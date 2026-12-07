@@ -1783,7 +1783,7 @@ void ShowCard(HWND strip, int item) {
         forecastHours = it.percent > 0 ? it.hoursLeft : -1;
         if (g_chartOn && it.percent >= 0 && (!it.trend.empty() || forecastHours > 0)) {
             y += Px(8);
-            Mask cap = RenderLine(T(forecastHours > 0 ? L"Last 24 hours and forecast" : L"Last 24 hours"), body);
+            Mask cap = RenderLine((forecastHours > 0 ? T(L"Last 24 hours and forecast") : T(L"Last 24 hours")), body);
             lines.push_back({ std::move(cap), sub, pad, y });
             y += lines.back().m.h + Px(6);
             chartY = y;

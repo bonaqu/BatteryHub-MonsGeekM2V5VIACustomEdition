@@ -764,7 +764,7 @@ std::wstring StatusText(const TrayEntry& e) {
     else if (s.percent >= 0) t = std::to_wstring(s.percent) + L"%";
     else if (e.lastPct >= 0) t = TF(L"{percent}% (last known)", { { L"percent", std::to_wstring(e.lastPct) } });
     else t = T(L"unknown");
-    if (!s.detail.empty() && s.percent >= 0) t += L" (" + s.detail + L")";
+    if (!s.detail.empty() && s.percent >= 0) t += L" (" + i18n::DeviceDetail(s.detail) + L")";
     if (s.full || (s.charging && s.percent >= 100)) t += std::wstring(L", ") + T(L"fully charged");
     else if (int mins = s.charging ? charge::MinutesToFull(e.charge, (int64_t)time(nullptr)) : -1; mins > 0)
         t += std::wstring(L", ") + T(L"charging") + L", " + TF(L"full in {time}", { { L"time", ApproxMinutes(mins) } });
@@ -993,7 +993,7 @@ void UpdateWidget() {
             std::vector<std::wstring> parts;
             if (offline) parts.push_back(T(L"off / not connected"));
             else {
-                if (!e->st.detail.empty() && e->st.percent >= 0) parts.push_back(e->st.detail);
+                if (!e->st.detail.empty() && e->st.percent >= 0) parts.push_back(i18n::DeviceDetail(e->st.detail));
                 if (it.full) parts.push_back(T(L"fully charged"));
                 else if (it.charging) parts.push_back(T(L"charging"));
                 if (e->st.asleep) parts.push_back(T(L"asleep"));
@@ -1289,6 +1289,9 @@ void SetLanguage(const std::wstring& code) {
     i18n::SetChoice(code);
     RedrawAll();  // tray tooltips and the placeholder text
     UpdateWidget();
+    dashboard::RefreshLanguage();
+    battery_history::RefreshLanguage();
+    report::RefreshLanguage();
 }
 
 void SetConnectionIcons(bool on) {
@@ -1526,6 +1529,15 @@ struct MenuContext {
 };
 
 HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
+    const auto previousLanguage = i18n::ActiveCode();
+    i18n::Init();  // also picks up language files added since the last time
+    if (previousLanguage != i18n::ActiveCode()) {
+        RedrawAll();
+        UpdateWidget();
+        dashboard::RefreshLanguage();
+        battery_history::RefreshLanguage();
+        report::RefreshLanguage();
+    }
     HMENU m = CreatePopupMenu();
     std::vector<std::wstring>& keys = ctx.keys;
     std::vector<TrayEntry*> all = OrderedEntries(false), shown = OrderedEntries(true);
@@ -1745,7 +1757,6 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     // Language: automatic, every built-in or user-added language (in its own name), and a way to add one.
-    i18n::Init();  // picks up language files added since the last time
     auto& languages = ctx.languages;
     languages = i18n::Available();
     if (languages.size() > 64) languages.resize(64);

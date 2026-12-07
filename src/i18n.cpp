@@ -25,6 +25,7 @@ std::map<std::wstring, Source> g_sources;           // by lower-case code
 std::unordered_map<std::wstring, std::wstring> g_phrases;  // English -> translation, for the active language
 std::wstring g_choice;                               // saved choice, "" = automatic
 bool g_rtl = false;
+std::wstring g_activeCode;
 std::string g_template;                              // lang/_template.txt, every English phrase
 
 std::wstring Lower(std::wstring s) {
@@ -151,12 +152,8 @@ std::wstring ExeFolder() {
 }
 
 // The language to use for the automatic choice: the first Windows display language there is a file for.
-std::wstring AutoCode() {
-    ULONG count = 0, size = 0;
-    if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &size) || !size) return L"";
-    std::wstring buf(size, 0);
-    if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, buf.data(), &size)) return L"";
-    for (const wchar_t* p = buf.c_str(); *p; p += wcslen(p) + 1) {
+std::wstring MatchAutoCode(const std::vector<std::wstring>& preferred) {
+    for (const auto& p : preferred) {
         std::wstring tag = Lower(p);  // "pt-br", "zh-tw", "de-de", "zh-hant-tw"
         if (tag.rfind(L"zh-", 0) == 0) {  // Chinese: traditional for Taiwan / Hong Kong / Macau / Hant
             bool trad = tag.find(L"hant") != std::wstring::npos || tag.find(L"-tw") != std::wstring::npos ||
@@ -174,11 +171,22 @@ std::wstring AutoCode() {
     return L"";
 }
 
+std::wstring AutoCode() {
+    ULONG count = 0, size = 0;
+    if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &size) || !size) return L"";
+    std::wstring buf(size, 0);
+    if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, buf.data(), &size)) return L"";
+    std::vector<std::wstring> preferred;
+    for (const wchar_t* p = buf.c_str(); *p; p += wcslen(p) + 1) preferred.emplace_back(p);
+    return MatchAutoCode(preferred);
+}
+
 void Apply() {
     g_phrases.clear();
     g_rtl = false;
     std::wstring code = g_choice.empty() ? AutoCode() : Lower(g_choice);
     auto it = g_sources.find(code);
+    g_activeCode = it == g_sources.end() ? L"en" : it->first;
     if (it == g_sources.end()) return;  // English
     g_rtl = it->second.rtl;
     for (const std::string& text : it->second.texts)  // built-in first, so a user's file wins
@@ -210,6 +218,7 @@ std::vector<Language> Available() {
 }
 
 std::wstring Choice() { return g_choice; }
+std::wstring ActiveCode() { return g_activeCode; }
 
 void SetChoice(const std::wstring& code) {
     g_choice = code;
@@ -250,4 +259,53 @@ std::wstring TF(const wchar_t* en, std::initializer_list<std::pair<const wchar_t
         for (size_t at = s.find(tag); at != std::wstring::npos; at = s.find(tag, at + value.size())) s.replace(at, tag.size(), value);
     }
     return s;
+}
+
+// Driver telemetry stays canonical English for stable keys, diagnostics and integrations.
+// Only the UI translates the known semantic detail fragments.
+std::wstring i18n::DeviceDetail(const std::wstring& detail) {
+    std::wstring out = T(detail);
+    if (out != detail || detail.empty()) return out;
+    const std::wstring estimate = L"Estimated from use since the last Bluetooth reading (";
+    if (detail.compare(0, estimate.size(), estimate) == 0 &&
+        detail.size() > estimate.size() && detail.back() == L')') {
+        return TF(L"Estimated from use since the last Bluetooth reading ({level})",
+                  { { L"level", detail.substr(estimate.size(), detail.size() - estimate.size() - 1) } });
+    }
+    const std::wstring voltage = L" mV, level ";
+    auto pos = detail.find(voltage);
+    if (pos != std::wstring::npos) {
+        return TF(L"{mv} mV, level {level}", { { L"mv", detail.substr(0, pos) },
+                  { L"level", detail.substr(pos + voltage.size()) } });
+    }
+    const std::wstring raw = L"approximate (raw 0x", flags = L", flags 0x";
+    pos = detail.find(flags);
+    if (detail.compare(0, raw.size(), raw) == 0 && pos != std::wstring::npos &&
+        pos >= raw.size() && detail.back() == L')') {
+        return TF(L"approximate (raw 0x{raw}, flags 0x{flags})",
+                  { { L"raw", detail.substr(raw.size(), pos - raw.size()) },
+                    { L"flags", detail.substr(pos + flags.size(), detail.size() - pos - flags.size() - 1) } });
+    }
+    // Earbud details are a comma-separated list; leave numeric values, icons
+    // and source/protocol suffixes intact. Do not translate device names.
+    if (detail.rfind(L"L ", 0) == 0 || detail.rfind(L"R ", 0) == 0 || detail.rfind(L"case ", 0) == 0) {
+        out.clear();
+        size_t start = 0;
+        while (start < detail.size()) {
+            auto end = detail.find(L", ", start);
+            auto part = detail.substr(start, end == std::wstring::npos ? end : end - start);
+            for (const wchar_t* key : {L"L", L"R", L"case"}) {
+                std::wstring prefix = std::wstring(key) + L" ";
+                if (part.rfind(prefix, 0) == 0) {
+                    part.replace(0, prefix.size(), std::wstring(T(key)) + L" ");
+                    break;
+                }
+            }
+            if (!out.empty()) out += L", ";
+            out += part;
+            if (end == std::wstring::npos) break;
+            start = end + 2;
+        }
+    }
+    return out;
 }
