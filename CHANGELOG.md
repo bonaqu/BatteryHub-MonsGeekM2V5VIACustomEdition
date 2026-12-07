@@ -7,7 +7,11 @@
 - Show the receiver-response time separately from the unknown sample age of the MonsGeek protocol.
 - Correct seven-day graph range and use true time coordinates and visible gaps in history/hover/dashboard charts.
 
-**RU:** единая терминология, адаптивный опрос, достоверность показаний, реальная временная шкала и разрывы графиков. В разработке; не опубликованный релиз.
+- Add a native settings center with seven sections, synchronized with the original context menu, including local copyable diagnostics.
+- Improve update status and display the source, installation location and download size; keep mandatory signature and hash verification.
+- Add responsive dashboard cards, scrollable content, persistent 80–150% scaling, two more widget styles, per-device color presets and wrapped hover text.
+
+**RU:** центр настроек, диагностика, оформление устройств, масштабирование панели, единая терминология, адаптивный опрос, достоверность показаний, реальная временная шкала и разрывы графиков. В разработке; не опубликованный релиз.
 
 ## 0.1.1
 

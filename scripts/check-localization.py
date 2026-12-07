@@ -3,7 +3,7 @@
 
 English is the source. Never translate stable device names, protocol identifiers,
 JSON/CLI diagnostics, or user-generated text. Dynamic driver values have their
-own explicit coverage list; adding a new UI phrase requires a Russian entry.
+own explicit coverage list; use --all-languages to require full coverage in every bundled catalog.
 """
 from pathlib import Path
 import re
@@ -90,6 +90,16 @@ docked
 docked, Astro Command Center
 Unknown device
 Current version: {version}
+On
+Off
+Blue
+Green
+Purple
+Orange
+Pink
+Teal
+Red
+Silver
 """.strip().splitlines()
 # Exact unchanged labels are intentional: standards, product/protocol names,
 # not untranslated English UI text.
@@ -153,7 +163,27 @@ def main():
                 print(f"{label}: {entry}", file=sys.stderr)
         return 1
     print(f"PASS: {len(ru)} Russian catalog keys; {len(required)} required keys, exact placeholders, no direct English dashboard captions.")
-    return 0
+    incomplete = False
+    for path in sorted((ROOT / "lang").glob("*.txt")):
+        if path.name.startswith("_") or path.name == "ru.txt":
+            continue
+        try:
+            values = catalog(path, True)
+        except ValueError as exc:
+            print(f"{path.stem}: {exc}", file=sys.stderr)
+            return 1
+        absent = sorted(key for key in required if not values.get(key))
+        mismatched = [key for key, value in values.items() if value and sorted(PLACEHOLDER.findall(key)) != sorted(PLACEHOLDER.findall(value))]
+        if mismatched:
+            print(f"{path.stem}: placeholder mismatch: {mismatched}", file=sys.stderr)
+            return 1
+        print(f"{path.stem}: {len(required)-len(absent)}/{len(required)} keys; {len(absent)} missing")
+        if absent:
+            incomplete = True
+            if "--all-languages" in sys.argv:
+                for key in absent:
+                    print(f"{path.stem}: missing: {key}", file=sys.stderr)
+    return 1 if incomplete and "--all-languages" in sys.argv else 0
 
 if __name__ == "__main__":
     sys.exit(main())

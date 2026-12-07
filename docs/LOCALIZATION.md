@@ -19,3 +19,7 @@ The Custom Edition keeps the upstream language model: English is the canonical U
 Английский остаётся исходным языком интерфейса. Русский и другие языки берутся из встроенных словарей, автоматический режим — из списка предпочитаемых языков интерфейса Windows. Сохранён прежний параметр реестра, а пользовательские словари по-прежнему могут переопределять встроенные фразы. При смене языка обновляются открытые окна истории, панели устройств и отчёта, без изменения данных устройств.
 
 Системные надписи Windows, имена моделей и пользовательские названия, идентификаторы протоколов, диагностические данные и внешние ответы не переводятся. Автоматические тесты проверяют полноту статических ключей и перечисленных динамических фраз, но не заменяют визуальную проверку всех экранов и устройств.
+
+## 0.1.2 coverage audit
+
+The checker now prints missing-key counts for all bundled language files and can enforce completeness with `python scripts/check-localization.py --all-languages`. Existing translations and custom overrides remain intact. Missing translations fall back to source English until completed; identical protocol/product names are intentional. Full catalog coverage does not replace native-speaker review or RTL layout testing.

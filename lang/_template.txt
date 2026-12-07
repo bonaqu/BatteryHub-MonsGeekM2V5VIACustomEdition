@@ -438,3 +438,5 @@ Local diagnostics (no data sent) =
 Refresh diagnostics = 
 Copy diagnostics = 
 Open Custom Edition issues = 
+Download size: {size} MiB = 
+Installation folder = 

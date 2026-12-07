@@ -2376,6 +2376,7 @@ void ShowMenu() {
     DestroyMenu(m);
     memory_trim::Soon();
     RunMenuCommand(cmd, ctx);
+    if(cmd) settings_center::Refresh();
 }
 
 // ---- worker thread ----------------------------------------------------------------------------

@@ -423,3 +423,5 @@ Local diagnostics (no data sent) = Локальная диагностика (д
 Refresh diagnostics = Обновить диагностику
 Copy diagnostics = Копировать диагностику
 Open Custom Edition issues = Открыть задачи Custom Edition
+Download size: {size} MiB = Размер загрузки: {size} МиБ
+Installation folder = Папка установки

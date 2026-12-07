@@ -1,3 +1,4 @@
+#include <cwctype>
 #include "widget.h"
 #include "chart_policy.h"
 

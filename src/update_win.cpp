@@ -299,15 +299,15 @@ void ToggleAutomatic() {
 std::wstring MenuLabel() {
     if (operation == Operation::Installing) return T(L"Installing update...");
     if (operation == Operation::Checking) return T(L"Checking for updates...");
-    if (!known.tag.empty()) return TF(L"Update available: {version}...", { { L"version", Widen(known.tag) } });
+    if (!known.tag.empty()) return TF(L"Update available: {version}...", { { L"version", Widen(VersionText(known.version)) } });
     return lastError.empty() ? T(L"Check for updates...") : T(L"Update check failed - try again...");
 }
 
 std::wstring StatusText() {
     if(Busy()) return MenuLabel();
     if(!lastError.empty()) return T(lastError);
-    if(!known.tag.empty()) return TF(L"Available version: {version}",{{L"version",Widen(known.tag)}});
-    if(schedule.lastAttempt) return T(L"No newer release found");
+    if(!known.tag.empty()) return TF(L"Available version: {version}",{{L"version",Widen(VersionText(known.version))}});
+    if(schedule.lastAttempt) return T(L"Check for updates...");
     return T(L"Not checked yet");
 }
 void Activate(HWND owner) {
@@ -569,7 +569,13 @@ void ShowAvailable(HWND owner) {
     Installation installed = FindInstallation(ExecutablePath());
     const bool canInstall = installed.valid && known.CanInstall() && ReleaseKeyConfigured();
     std::wstring content = TF(L"Installed version: {version}", { { L"version", appversion::wide } }) + L"\n" +
-                           TF(L"Available version: {version}", { { L"version", Widen(known.tag) } });
+                           TF(L"Available version: {version}", { { L"version", Widen(VersionText(known.version)) } });
+    content += std::wstring(L"\n\n") + T(L"Release source: this fork");
+    if (canInstall) {
+        content += L"\n" + TF(L"Download size: {size} MiB",{{L"size",std::to_wstring((known.size+1048575)/1048576)}});
+        content += std::wstring(L"\n") + T(L"Installer signature will be verified before installation.");
+        content += std::wstring(L"\n") + T(L"Installation folder") + L": " + installed.directory;
+    }
     if (!installed.valid)
         content += std::wstring(L"\n\n") + T(L"This is a portable or unregistered copy. Download the portable ZIP from the release page.");
     else if (!canInstall)
@@ -581,6 +587,8 @@ void ShowAvailable(HWND owner) {
     config.hwndParent = DialogOwner(owner);
     config.pszWindowTitle = T(L"BatteryHub update");
     config.pszMainInstruction = T(L"A new version is available");
+    config.dwFlags = TDF_SIZE_TO_CONTENT | TDF_ALLOW_DIALOG_CANCELLATION;
+    config.pszMainIcon = TD_INFORMATION_ICON;
     config.pszContent = content.c_str();
     config.pButtons = canInstall ? buttons : buttons + 1;
     config.cButtons = canInstall ? 3 : 2;
