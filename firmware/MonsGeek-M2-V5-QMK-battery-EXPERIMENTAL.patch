@@ -1,0 +1,69 @@
+diff --git a/keyboards/linker/wireless/module.c b/keyboards/linker/wireless/module.c
+--- a/keyboards/linker/wireless/module.c
++++ b/keyboards/linker/wireless/module.c
+@@ -76,4 +76,7 @@
+     .state     = MD_STATE_NONE,
+ };
+ 
++// The initial battery value is a placeholder until the module reports telemetry.
++static bool md_battery_sample_valid = false;
++
+ static void md_send_ack(void) {
+@@ -219,6 +222,7 @@
+                 } break;
+                 case MD_REV_CMD_BATVOL: {
+                     md_info.bat = md_rev_payload[1];
++                    md_battery_sample_valid = md_info.bat <= 100;
+                 } break;
+                 case MD_REV_CMD_MD_FW_VERSION: {
+                     md_info.version = md_rev_payload[1];
+@@ -293,4 +297,9 @@
+     return &md_info.bat;
+ }
+ 
++// Return the last observed battery sample; 0xFF means unavailable.
++uint8_t md_get_battery_sample(void) {
++    return md_battery_sample_valid && md_info.bat <= 100 ? md_info.bat : 0xFF;
++}
++
+ uint8_t *md_getp_indicator(void) {
+diff --git a/keyboards/linker/wireless/module.h b/keyboards/linker/wireless/module.h
+--- a/keyboards/linker/wireless/module.h
++++ b/keyboards/linker/wireless/module.h
+@@ -126,5 +126,6 @@
+ uint8_t md_get_version(void);
+ uint8_t *md_getp_state(void);
+ uint8_t *md_getp_bat(void);
++uint8_t md_get_battery_sample(void);
+ uint8_t *md_getp_indicator(void);
+ void md_rf_send_carrier(uint8_t channel, uint8_t tx_power, uint8_t phy);
+diff --git a/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.h b/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.h
+--- a/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.h
++++ b/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.h
+@@ -46,4 +46,5 @@
+     id_rgbrec_channel,
+     id_rgbrec_hs_data,
+     id_rgbrec_hs_buffer,
++    id_m2_battery_sample = 0x07, // read-only, custom channel 0
+ };
+diff --git a/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.c b/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.c
+--- a/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.c
++++ b/keyboards/monsgeek/m2_v5/m2_v5_us/wls/wls.c
+@@ -298,6 +298,17 @@
+     switch (*command_id) {
+         case id_custom_get_value: {
+             switch (*value_id) {
++                case id_m2_battery_sample: {
++                    if (length < 7 || data[1] != 0) {
++                        *command_id = id_unhandled;
++                        break;
++                    }
++                    value_data[0] = md_get_battery_sample();
++                    // A signature distinguishes a supported reply from an echo.
++                    value_data[1] = 'M';
++                    value_data[2] = '2';
++                    value_data[3] = 1; // response format version
++                } break;
+                 case id_sleep_timeout: {
+                     value_data[0] = hs_get_sleep_timeout();
+                 } break;

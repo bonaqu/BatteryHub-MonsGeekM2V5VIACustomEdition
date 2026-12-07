@@ -36,6 +36,8 @@ clean:
 
 test: test-update-core test-update-win test-update-signature
 	@mkdir -p build
+	$(CXX) $(CXXFLAGS) tests/monsgeek_m2_driver_test.cpp -o build/monsgeek_m2_driver_test.exe
+	./build/monsgeek_m2_driver_test.exe
 	$(CXX) -std=c++17 -O2 -Wall tests/device_aliases_test.cpp -o build/device_aliases_test.exe
 	./build/device_aliases_test.exe
 	$(CXX) -std=c++17 -O2 -Wall -Wextra tests/alert_rules_test.cpp -o build/alert_rules_test.exe

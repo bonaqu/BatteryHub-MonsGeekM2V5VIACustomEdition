@@ -89,6 +89,7 @@ std::vector<DeviceStatus> PollAllDevices() {
     PollRongyuan(ctx);
     PollVgnClient(ctx);  // VGN: after the drivers that already claim VGN ids (320F ATK keyboards, 3554 Kysona/AULA, 3151 Rongyuan)
     PollSonix(ctx);
+    PollMonsGeekM2(ctx);
     PollViaDongle(ctx);
     PollSemico(ctx);
     PollAjazzAk992(ctx);
