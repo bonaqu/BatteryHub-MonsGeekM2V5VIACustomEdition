@@ -46,6 +46,7 @@
 #include "app_version.h"
 #include "update_win.h"
 #include "update_apply.h"
+#include "settings_center.h"
 
 namespace {
 
@@ -74,6 +75,7 @@ enum MenuId : UINT {
     ID_CLEAR_ALL_HISTORY, ID_RESET_ALERT_OVERRIDES,  // "Default battery alert" and "Clear all battery history"
     ID_PLACE_AUTO, ID_PLACE_TOP, ID_PLACE_TRAY, ID_PLACE_BOTTOM,  // "Position on a vertical taskbar"
     ID_STYLE_ICON, ID_STYLE_COMPACT_PERCENT, ID_STYLE_COMPACT_BAR, ID_STYLE_RING, ID_STYLE_MINIMAL, ID_STYLE_HORIZONTAL_BAR, ID_STYLE_TRAY_ICON, ID_STYLE_TRAY_PERCENT,  // "Battery style"
+    ID_SETTINGS, ID_ADAPTIVE, ID_DIAGNOSTICS,
     ID_POSITION_FIRST = 700,  // "Position on the taskbar": ID_POSITION_FIRST + 0..5, then the custom value
     ID_POLL_FIRST = 500,  // "Check battery every": ID_POLL_FIRST + 0..7
     ID_LIMIT_OFF = 600, ID_LIMIT_FIRST,  // "Notify when charged to": off, then alerts::kChargeLimits
@@ -1339,6 +1341,7 @@ void SetLanguage(const std::wstring& code) {
     dashboard::RefreshLanguage();
     battery_history::RefreshLanguage();
     report::RefreshLanguage();
+    settings_center::Refresh();
 }
 
 void SetConnectionIcons(bool on) {
@@ -1393,6 +1396,7 @@ void SetBrandColors(bool on) {
     SaveBrandColors(on);
     RedrawAll();
     UpdateWidget();
+    dashboard::RefreshLanguage();
 }
 
 void SetDeviceColor(const std::wstring& key,Accent a) {
@@ -1565,7 +1569,11 @@ void ShowHistory(const std::wstring& key) {
 void OpenDashboard(const std::wstring& key) {
     dashboard::Show(g_hwnd);
     std::vector<DeviceStatus> live;
-    for (auto& [k, e] : g_entries) live.push_back(e.st);
+    for (auto& [k, e] : g_entries) {
+        DeviceStatus copy=e.st;
+        if(copy.percent<0 && e.lastPct>=0) { copy.percent=e.lastPct; copy.cachedReading=true; }
+        live.push_back(std::move(copy));
+    }
     dashboard::UpdateDevices(live, battery_history::GetStore());
     if (!key.empty()) dashboard::SelectDevice(key);
 }
@@ -1591,6 +1599,7 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
         dashboard::RefreshLanguage();
         battery_history::RefreshLanguage();
         report::RefreshLanguage();
+        settings_center::Refresh();
     }
     HMENU m = CreatePopupMenu();
     std::vector<std::wstring>& keys = ctx.keys;
@@ -1883,6 +1892,8 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     AppendMenuW(m, MF_STRING | (battery_history::GetStore().samples.empty() ? MF_GRAYED : 0), ID_CLEAR_ALL_HISTORY,
                 T(L"Clear all battery history"));
     icons.SetLast(m, 0xE74D);  // Delete
+    AppendMenuW(m, MF_STRING, ID_SETTINGS, T(L"Settings..."));
+    AppendMenuW(m, MF_STRING, ID_DIAGNOSTICS, T(L"Custom Edition diagnostics..."));
     AppendMenuW(m, MF_STRING, ID_DASHBOARD, T(L"Device dashboard..."));
     AppendMenuW(m, MF_STRING, ID_REFRESH, T(L"Refresh now"));
     AppendMenuW(m, MF_STRING | (AutostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, T(L"Start with Windows"));
@@ -1906,11 +1917,15 @@ HMENU BuildMenu(MenuIcons& icons, MenuContext& ctx) {
     return m;
 }
 
+void OpenSettings(int page = -1);
 void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
     const auto& keys = ctx.keys;
     const auto& languages = ctx.languages;
     const auto& monitors = ctx.monitors;
     switch (cmd) {
+        case ID_SETTINGS: OpenSettings(); break;
+        case ID_DIAGNOSTICS: OpenSettings(6); break;
+        case ID_ADAPTIVE: { const bool value=!g_adaptivePolling.load(); g_adaptivePolling=value; SaveBoolSetting(L"AdaptivePolling",value); SetEvent(g_refreshEvt); break; }
         case ID_REFRESH: SetEvent(g_refreshEvt); break;
         case ID_AUTOSTART: SetAutostart(!AutostartEnabled()); break;
         case ID_HIDE_LAST_KNOWN: SetHideLastKnown(!g_hideLastKnown); break;
@@ -2046,6 +2061,180 @@ void RunMenuCommand(UINT cmd, const MenuContext& ctx) {
 // brings the open menu up to date from a freshly built copy. Commands that open a window, ask something,
 // reorder the devices or change the language still close the menu.
 struct OpenMenu { HMENU root = nullptr; MenuContext* ctx = nullptr; } g_openMenu;
+
+
+std::wstring g_settingsDevice;
+void SettingsCommand(UINT id) {
+    MenuContext ctx;
+    RunMenuCommand(id,ctx);
+}
+std::wstring PollLabel(DWORD ms) {
+    return TF(L"{seconds} s",{{L"seconds",std::to_wstring(ms/1000)}});
+}
+std::wstring DiagnosticsText() {
+    std::wstring out=TF(L"Custom Edition: {version}",{{L"version",appversion::wide}});
+    out+=L"\r\n"+std::wstring(T(L"Language"))+L": "+i18n::ActiveCode();
+    out+=L"\r\n"+std::wstring(T(L"Check battery every"))+L": "+PollLabel(g_pollIntervalMs);
+    out+=L"\r\n"+TF(L"Effective poll interval: {seconds} s",{{L"seconds",std::to_wstring(g_effectivePollMs.load()/1000)}});
+    out+=L"\r\n"+std::wstring(T(L"Adaptive polling"))+L": "+T(g_adaptivePolling?L"On":L"Off");
+    out+=L"\r\n\r\n";
+    for(auto* e:OrderedEntries(false)) {
+        out+=DisplayName(*e)+L"\r\n"+TF(L"Connection: {connection}",{{L"connection",T(e->st.via)}})+L"\r\n"+StatusText(*e)+L"\r\n\r\n";
+    }
+    if(g_entries.empty()) out+=T(L"No devices with battery info found");
+    return out;
+}
+void CopyDiagnostics() {
+    const auto text=DiagnosticsText();
+    if(!OpenClipboard(g_hwnd)) return;
+    if(EmptyClipboard()) {
+        auto mem=GlobalAlloc(GMEM_MOVEABLE,(text.size()+1)*sizeof(wchar_t));
+        if(mem) {
+            void* p=GlobalLock(mem);
+            if(p) {
+                memcpy(p,text.c_str(),(text.size()+1)*sizeof(wchar_t));GlobalUnlock(mem);
+                if(!SetClipboardData(CF_UNICODETEXT,mem)) GlobalFree(mem);
+            } else GlobalFree(mem);
+        }
+    }
+    CloseClipboard();
+}
+std::vector<settings_center::Section> BuildSettingsModel() {
+    using namespace settings_center;
+    std::vector<Section> sections;
+    for(const wchar_t* name:{T(L"General"),T(L"Devices"),T(L"Display"),T(L"Battery"),T(L"History"),T(L"Updates"),T(L"Diagnostics")})
+        sections.push_back({name,{}});
+    auto info=[&](int page,std::wstring label,Kind kind=Kind::Text) {
+        Row r;r.kind=kind;r.label=std::move(label);sections[page].rows.push_back(std::move(r));
+    };
+    auto button=[&](int page,std::wstring label,std::function<void()> action,bool enabled=true) {
+        Row r;r.kind=Kind::Button;r.label=std::move(label);r.enabled=enabled;
+        r.apply=[action=std::move(action)](int){action();};sections[page].rows.push_back(std::move(r));
+    };
+    auto cmd=[&](int page,std::wstring label,UINT id,bool enabled=true) {
+        button(page,std::move(label),[id]{SettingsCommand(id);},enabled);
+    };
+    auto check=[&](int page,std::wstring label,bool checked,UINT id,bool enabled=true) {
+        Row r;r.kind=Kind::Check;r.label=std::move(label);r.checked=checked;r.enabled=enabled;
+        r.apply=[id](int){SettingsCommand(id);};sections[page].rows.push_back(std::move(r));
+    };
+    auto choice=[&](int page,std::wstring label,std::vector<std::wstring> values,int selected,std::function<void(int)> action,bool enabled=true) {
+        Row r;r.kind=Kind::Choice;r.label=std::move(label);r.choices=std::move(values);r.selected=selected;r.enabled=enabled;
+        r.apply=std::move(action);sections[page].rows.push_back(std::move(r));
+    };
+    info(0,T(L"Changes are saved automatically. The quick menu remains available."));
+    std::vector<std::wstring> names{T(L"Automatic (Windows language)")},codes{L""};
+    int selected=0;
+    for(const auto& l:i18n::Available()) {
+        if(l.code==i18n::Choice()) selected=(int)codes.size();
+        names.push_back(l.name);codes.push_back(l.code);
+    }
+    choice(0,T(L"Language"),names,selected,[codes](int i){SetLanguage(codes[i]);});
+    check(0,T(L"Start with Windows"),AutostartEnabled(),ID_AUTOSTART);
+    check(0,T(L"Adaptive polling"),g_adaptivePolling,ID_ADAPTIVE);
+    std::vector<std::wstring> intervals;selected=0;
+    for(DWORD sec:POLL_SECONDS) {
+        if(sec*1000==g_pollIntervalMs) selected=(int)intervals.size();
+        intervals.push_back(sec<60?TF(L"{seconds} s",{{L"seconds",std::to_wstring(sec)}}):TF(L"{minutes} min",{{L"minutes",std::to_wstring(sec/60)}}));
+    }
+    choice(0,T(L"Check battery every"),intervals,selected,[](int i){SetPollSeconds(POLL_SECONDS[i]);});
+    info(0,TF(L"Effective poll interval: {seconds} s",{{L"seconds",std::to_wstring(g_effectivePollMs.load()/1000)}}));
+    cmd(0,T(L"Refresh now"),ID_REFRESH);
+
+    std::vector<std::wstring> keys; names.clear(); selected=0;
+    for(auto* e:OrderedEntries(false)) {
+        if(e->st.key==g_settingsDevice) selected=(int)keys.size();
+        keys.push_back(e->st.key);names.push_back(DisplayName(*e));
+    }
+    if(keys.empty()) info(1,T(L"No devices with battery info found"));
+    else {
+        g_settingsDevice=keys[selected];
+        choice(1,T(L"Device"),names,selected,[keys](int i){g_settingsDevice=keys[i];});
+        const auto key=g_settingsDevice;
+        const auto& e=g_entries.at(key);
+        info(1,StatusText(e));
+        Row visible;visible.kind=Kind::Check;visible.label=T(L"Show on the taskbar");visible.checked=!IsHidden(key);
+        visible.apply=[key](int val){if((!IsHidden(key))!=(val!=0))ToggleHidden(key);};
+        sections[1].rows.push_back(std::move(visible));
+        std::vector<Accent> colors{Accent::None};names={T(L"Automatic color")};selected=0;
+        int nColors=0;const auto* palette=CustomColors(nColors);
+        for(int i=0;i<nColors;++i) {
+            if(DeviceColor(key)==palette[i].accent) selected=(int)colors.size();
+            colors.push_back(palette[i].accent);names.push_back(T(palette[i].name));
+        }
+        choice(1,T(L"Device color"),names,selected,[key,colors](int i){SetDeviceColor(key,colors[i]);});
+        std::vector<int> levels{alerts::kUseDefault,alerts::kDisabled};names={T(L"Use global setting"),T(L"Off")};selected=0;
+        if(alerts::OverrideFor(g_alertOverrides,key)==alerts::kDisabled) selected=1;
+        for(int value:alerts::kThresholds) {
+            if(alerts::OverrideFor(g_alertOverrides,key)==value) selected=(int)levels.size();
+            levels.push_back(value);names.push_back(std::to_wstring(value)+L"%");
+        }
+        choice(1,T(L"Battery alerts"),names,selected,[key,levels](int i){SetAlertOverride(key,levels[i]);});
+        button(1,T(L"Rename device..."),[key]{RenameDevice(key);});
+        button(1,T(L"Reset to original name"),[key]{ResetDeviceName(key);});
+        button(1,T(L"Move left"),[key]{MoveEntry(key,-1);});
+        button(1,T(L"Move right"),[key]{MoveEntry(key,1);});
+        button(1,T(L"Battery history..."),[key]{ShowHistory(key);});
+        button(1,T(L"View in dashboard..."),[key]{OpenDashboard(key);});
+    }
+    cmd(1,T(L"Refresh now"),ID_REFRESH);
+    names={T(L"Icon"),T(L"Icon (compact, percentage)"),T(L"Icon (compact, bar)"),T(L"Ring"),T(L"Percentage only"),T(L"Icon with horizontal bar"),T(L"Tray (device icon)"),T(L"Tray (battery percentage)")};
+    const UINT styles[]={ID_STYLE_ICON,ID_STYLE_COMPACT_PERCENT,ID_STYLE_COMPACT_BAR,ID_STYLE_RING,ID_STYLE_MINIMAL,ID_STYLE_HORIZONTAL_BAR,ID_STYLE_TRAY_ICON,ID_STYLE_TRAY_PERCENT};
+    const widget::Style styleValues[]={widget::Style::Icon,widget::Style::CompactPercent,widget::Style::CompactBar,widget::Style::Ring,widget::Style::MinimalPercent,widget::Style::HorizontalBar};
+    selected=g_wantWidget?0:(g_trayDeviceIcons?6:7);
+    if(g_wantWidget) for(int i=0;i<6;++i)if(g_widgetStyle==styleValues[i])selected=i;
+    choice(2,T(L"Battery style"),names,selected,[styles](int i){SettingsCommand(styles[i]);});
+    check(2,T(L"Brand colors (Razer green, Logitech blue, ...)"),g_brandColors,ID_BRAND_COLORS);
+    check(2,T(L"Show percent sign (%)"),g_showPercentSign,ID_PERCENT_SIGN,g_wantWidget);
+    check(2,T(L"Background behind taskbar text (for transparent taskbars)"),g_widgetBackground,ID_WIDGET_BACKGROUND,g_wantWidget);
+    check(2,T(L"Mark devices on a 2.4 GHz receiver"),g_connectionIcons,ID_CONNECTION_ICONS,g_wantWidget);
+    check(2,T(L"Animate charging devices"),g_animateCharging,ID_ANIMATE_CHARGING,g_wantWidget);
+    check(2,T(L"Show the last 24 hours in the card"),g_hoverChart,ID_HOVER_CHART);
+    check(2,T(L"Show estimated time instead of % (when available)"),g_runtimeWidget,ID_RUNTIME_WIDGET);
+    check(2,T(L"Hide last known / asleep devices"),g_hideLastKnown,ID_HIDE_LAST_KNOWN);
+    check(2,T(L"Keep last known battery for mice"),g_keepMouseLastKnown,ID_KEEP_MOUSE_LAST_KNOWN);
+    check(2,T(L"Dim sleeping devices"),g_dimSleeping,ID_DIM_SLEEPING);
+    check(2,T(L"Show disconnected devices"),g_showDisconnectedDevices,ID_SHOW_DISCONNECTED);
+    check(2,T(L"Move to tray when no devices"),g_trayWhenEmpty,ID_TRAY_WHEN_EMPTY);
+    check(2,T(L"Make room for other taskbar widgets"),g_makeRoom,ID_MAKE_ROOM,g_wantWidget);
+    check(2,T(L"At the left end of the taskbar"),g_farLeft,ID_FAR_LEFT,g_wantWidget);
+    check(2,T(L"Just before the taskbar apps"),g_beforeApps,ID_BEFORE_APPS,g_wantWidget);
+    cmd(2,T(L"Position on the taskbar")+std::wstring(L": ")+T(L"Custom..."),ID_POSITION_FIRST+ARRAYSIZE(POSITION_OFFSETS),g_wantWidget);
+    std::vector<int> thresholds{alerts::kDisabled};names={T(L"Off")};selected=0;
+    for(int value:alerts::kThresholds){if(g_defaultThreshold==value)selected=(int)thresholds.size();thresholds.push_back(value);names.push_back(std::to_wstring(value)+L"%");}
+    choice(3,T(L"Default battery alert"),names,selected,[thresholds](int i){SetDefaultThreshold(thresholds[i]);});
+    cmd(3,T(L"Use this level for all devices"),ID_RESET_ALERT_OVERRIDES,!g_alertOverrides.empty());
+    std::vector<int> limits{0};names={T(L"Off")};selected=0;
+    for(int value:alerts::kChargeLimits){if(g_chargeLimit==value)selected=(int)limits.size();limits.push_back(value);names.push_back(std::to_wstring(value)+L"%");}
+    choice(3,T(L"Notify when charged to (saves the battery)"),names,selected,[limits](int i){SetChargeLimit(limits[i]);});
+    check(3,T(L"Notify when fully charged"),g_chargedAlert,ID_CHARGED_ALERT);
+    check(3,T(L"Warn again at 10% and 5%"),g_tieredAlerts,ID_TIERED_ALERTS);
+    check(3,T(L"Warn when a battery won't last the day"),g_shortRuntimeAlert,ID_SHORT_RUNTIME_ALERT);
+    check(3,T(L"Time since charge"),g_trackSince,ID_TRACK_SINCE);
+    check(3,T(L"Awake time (rough)"),g_trackAwake,ID_TRACK_AWAKE);
+    check(3,T(L"Estimated time to empty"),g_trackEmpty,ID_TRACK_EMPTY);
+    check(4,T(L"Record battery history"),g_recordHistory,ID_RECORD_HISTORY);
+    cmd(4,T(L"Device dashboard..."),ID_DASHBOARD);
+    cmd(4,T(L"Clear all battery history"),ID_CLEAR_ALL_HISTORY);
+    info(4,T(L"Recorded battery levels only; gaps are not estimated."));
+    info(5,TF(L"Custom Edition: {version}",{{L"version",appversion::wide}}));
+    info(5,T(L"Release source: this fork"));
+    info(5,updates::StatusText());
+    check(5,T(L"Automatically check for updates"),updates::AutomaticEnabled(),ID_AUTO_UPDATE,updates::Supported());
+    cmd(5,updates::MenuLabel(),ID_UPDATE,!updates::Busy());
+    button(5,T(L"Release notes"),[]{ShellExecuteW(nullptr,L"open",L"https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases",nullptr,nullptr,SW_SHOWNORMAL);});
+    info(5,T(L"Installer signature will be verified before installation."));
+    info(6,T(L"Local diagnostics (no data sent)"));
+    info(6,DiagnosticsText(),Kind::Report);
+    button(6,T(L"Refresh diagnostics"),[]{});
+    button(6,T(L"Copy diagnostics"),[]{CopyDiagnostics();});
+    cmd(6,T(L"Refresh now"),ID_REFRESH);
+    button(6,T(L"Open Custom Edition issues"),[]{ShellExecuteW(nullptr,L"open",L"https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/issues",nullptr,nullptr,SW_SHOWNORMAL);});
+    cmd(6,T(L"Request support for a device..."),ID_REPORT);
+    return sections;
+}
+void OpenSettings(int page) { settings_center::Show(g_hwnd,BuildSettingsModel,page); }
+
 
 bool KeepsMenuOpen(UINT id) {
     switch (id) {
@@ -2512,6 +2701,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_DESTROY:
+            settings_center::Close();
             updates::Shutdown();
             KillTimer(h, TIMER_DEBOUNCE);
             KillTimer(h, TIMER_RESUME);
@@ -2856,7 +3046,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
-        if (report::PreTranslate(&m)) continue;
+        if (settings_center::PreTranslate(&m) || report::PreTranslate(&m)) continue;
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }

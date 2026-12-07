@@ -303,6 +303,13 @@ std::wstring MenuLabel() {
     return lastError.empty() ? T(L"Check for updates...") : T(L"Update check failed - try again...");
 }
 
+std::wstring StatusText() {
+    if(Busy()) return MenuLabel();
+    if(!lastError.empty()) return T(lastError);
+    if(!known.tag.empty()) return TF(L"Available version: {version}",{{L"version",Widen(known.tag)}});
+    if(schedule.lastAttempt) return T(L"No newer release found");
+    return T(L"Not checked yet");
+}
 void Activate(HWND owner) {
     if (Busy() || shuttingDown) return;
     if (!appversion::custom) {

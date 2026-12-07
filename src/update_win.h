@@ -10,6 +10,7 @@ void Initialize();
 void Tick(HWND owner);
 void Shutdown();
 std::wstring MenuLabel();
+std::wstring StatusText();
 bool Busy();
 bool AutomaticEnabled();
 bool Supported();
