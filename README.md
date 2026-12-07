@@ -5,14 +5,14 @@
 
 **Мониторинг аккумулятора клавиатуры через штатный ресивер 2,4 ГГц**
 
-[![Releases](https://img.shields.io/badge/Download-Releases-2563eb?style=flat-square&logo=github)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases)
-[![Windows](https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases)
+[![Releases](https://img.shields.io/badge/Download-Releases-2563eb?style=flat-square&logo=github)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases)
+[![Windows](https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases)
 [![Hardware](https://img.shields.io/badge/Hardware-tested%201%20device-15803d?style=flat-square)](#compatibility)
 [![Firmware](https://img.shields.io/badge/Firmware-custom%20QMK-d97706?style=flat-square)](#firmware)
 [![License](https://img.shields.io/badge/License-GPL--3.0-64748b?style=flat-square)](LICENSE)
-[![Build status](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/actions/workflows/build.yml/badge.svg)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/actions/workflows/build.yml)
+[![Build status](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/actions/workflows/build.yml/badge.svg)](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/actions/workflows/build.yml)
 
-[Установка](#firmware) · [Приложение](#app) · [Восстановление](#recovery) · [Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases) · [Исходный проект](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)
+[Установка](#firmware) · [Приложение](#app) · [Восстановление](#recovery) · [Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases) · [Исходный проект](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)
 
 </div>
 
@@ -175,7 +175,7 @@ cd /d/MonsGeekBatteryWork
 Download the custom app fork (containing the patch) and the manufacturer's firmware source:
 
 ~~~bash
-git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd.git BatteryHub-MonsGeek
+git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition.git BatteryHub-MonsGeek
 git clone --branch wireless https://github.com/MonsGeek/qmk_firmware.git
 ~~~
 
@@ -421,7 +421,7 @@ Observe ordinary battery discharge rather than deliberately discharging to shutd
 
 ### 3.1. Install a release package (recommended after flashing)
 
-Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases), choose a published `monsgeek-v…` release, and expand **Assets**. If no release has been published, build from source below; the upstream BatteryHub installer alone does not support this custom protocol.
+Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases), choose a published `monsgeek-v…` release, and expand **Assets**. If no release has been published, build from source below; the upstream BatteryHub installer alone does not support this custom protocol.
 
 | Release asset | Purpose |
 |---|---|
@@ -542,7 +542,7 @@ Check the process path is the installed EXE, not the build directory. Start and 
 
 ### 3.4. Application updates
 
-A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases). Automatic checking is controlled by the app menu; an available version is shown in that menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
+A `CHANNEL=custom` release queries only [this fork's Releases](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases). Automatic checking is controlled by the app menu; an available version is shown in that menu. A new signed release can offer **Download and install** after user confirmation. An unsigned release is not executed by the built-in updater; its release page is offered for manual download.
 
 The owner's public key is now in the source; every future release manifest must be signed with the matching private key. Portable builds use the ZIP for manual upgrades. Keyboard firmware is never updated automatically.
 
@@ -584,7 +584,7 @@ The custom app is an independent fork, not a MonsGeek product and not a release 
 
 Modified by bonaqu, December 7, 2026. BatteryHub remains under [GPL-3.0](LICENSE); original notices and credits are retained. The firmware patch modifies [MonsGeek's QMK fork](https://github.com/MonsGeek/qmk_firmware/tree/1cdb8864a8d5155c529102fb2b1f3acd35ec844a), under its applicable GPL-2.0-or-later source terms. The original source and full revision are linked; the patch is separate from the desktop app. No proprietary vendor recovery binary or bundled vendor flasher is distributed here.
 
-Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek firmware contributors. Original features, supported-device list and attribution: [README.upstream.md](README.upstream.md). Report issues specific to this modification in [this fork](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/issues); do not assume upstream supports custom firmware.
+Huge thanks to **krisgfx9**, the BatteryHub contributors and the QMK/MonsGeek firmware contributors. Original features, supported-device list and attribution: [README.upstream.md](README.upstream.md). Report issues specific to this modification in [this fork](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/issues); do not assume upstream supports custom firmware.
 
 [↑ Language selection](#language)
 
@@ -735,7 +735,7 @@ cd /d/MonsGeekBatteryWork
 Скачайте наш форк (в нём находится патч) и **официальные исходники прошивки MonsGeek**:
 
 ~~~bash
-git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd.git BatteryHub-MonsGeek
+git clone https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition.git BatteryHub-MonsGeek
 git clone --branch wireless https://github.com/MonsGeek/qmk_firmware.git
 ~~~
 
@@ -981,7 +981,7 @@ notepad "$env:TEMP\MonsGeek-custom-battery-check.txt"
 
 ### 3.1. Установка готового приложения (рекомендуемый способ после прошивки)
 
-Откройте [**Releases нашего форка**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases), выберите опубликованный выпуск `monsgeek-v…` и раскройте **Assets**. Если релиз ещё не опубликован, переходите к ручной сборке ниже; не скачивайте установщик оригинального BatteryHub в расчёте на поддержку этой прошивки.
+Откройте [**Releases нашего форка**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases), выберите опубликованный выпуск `monsgeek-v…` и раскройте **Assets**. Если релиз ещё не опубликован, переходите к ручной сборке ниже; не скачивайте установщик оригинального BatteryHub в расчёте на поддержку этой прошивки.
 
 | Файл в релизе | Для чего |
 |---|---|
@@ -1102,7 +1102,7 @@ Get-Process BatteryHub | Select-Object Id,Path
 
 ### 3.4. Обновления программы
 
-Релизная сборка `CHANNEL=custom` проверяет только [Releases этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/releases). Автоматическая проверка включается в меню приложения; обнаруженная новая версия отображается в меню. При наличии нового подписанного релиза установленная версия предлагает **Скачать и установить** с подтверждением. Неподписанный релиз не запускается встроенным апдейтером: доступна его страница для ручного скачивания.
+Релизная сборка `CHANNEL=custom` проверяет только [Releases этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases). Автоматическая проверка включается в меню приложения; обнаруженная новая версия отображается в меню. При наличии нового подписанного релиза установленная версия предлагает **Скачать и установить** с подтверждением. Неподписанный релиз не запускается встроенным апдейтером: доступна его страница для ручного скачивания.
 
 Публичный ключ владельца добавлен в исходники; выпуск каждого следующего манифеста должен быть подписан этим ключом. Портативную копию обновляйте через ZIP. Прошивка клавиатуры никогда не обновляется автоматически.
 
@@ -1144,7 +1144,7 @@ MONSGEEK_BATTERY_TRACE=1 ./BatteryHub.exe --list
 
 Модификация bonaqu от 7 декабря 2026 года. BatteryHub распространяется по [GPL-3.0](LICENSE); исходные лицензии, авторство и уведомления сохранены. Патч прошивки относится к [исходникам QMK MonsGeek](https://github.com/MonsGeek/qmk_firmware/tree/1cdb8864a8d5155c529102fb2b1f3acd35ec844a), для изменённых файлов применяются условия GPL-2.0-or-later. Заводской бинарник и фирменный флешер здесь не распространяются.
 
-Спасибо **krisgfx9**, всем участникам BatteryHub и разработчикам QMK/MonsGeek. Все возможности и список устройств исходного приложения — в [оригинальном README](README.upstream.md). О проблемах кастомной редакции сообщайте в [Issues этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd/issues).
+Спасибо **krisgfx9**, всем участникам BatteryHub и разработчикам QMK/MonsGeek. Все возможности и список устройств исходного приложения — в [оригинальном README](README.upstream.md). О проблемах кастомной редакции сообщайте в [Issues этого форка](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/issues).
 
 [↑ Выбор языка](#language)
 

@@ -6,7 +6,7 @@ This fork preserves upstream BatteryHub's GPL-3.0 license, existing drivers, set
 
 - Version for this edition: CUSTOM_VERSION, independent of upstream release numbering.
 - Build Windows x64 with the existing MinGW-w64 Makefile, using CHANNEL=custom.
-- The automated build must run the full upstream test suite, the MonsGeek C++ fake-HID regression and the Python diagnostic self-test before packaging. Artifacts are unsigned and intended as experimental releases; verify SHA256SUMS.txt.
+- The automated build must run the full upstream test suite, the MonsGeek C++ fake-HID regression, the Python diagnostic self-test, and the Windows release-signing regression with a throwaway key before packaging. Artifacts are unsigned and intended as experimental releases; verify SHA256SUMS.txt.
 - A release must include the desktop corresponding source (the exact tagged commit and build scripts), LICENSE and third-party notices, plus the bundled HeadsetControl corresponding source if included. The separate QMK patch and pinned source are documented in firmware/VALIDATION.md. No automated flashing.
 - Review installer behavior: shared AppId/settings are retained deliberately to allow replacing the installed edition. Do not run original and custom GUI instances in parallel. Do not remove shared settings unintentionally.
 - Never mark an upstream build channel stable in this fork. Never reuse the upstream update signing key or its release webhooks.
@@ -50,7 +50,7 @@ Open a PR against this fork's main. Inspect CI and test the actual receiver with
 
 ## CI release policy
 
-On main, the custom Windows workflow builds and runs tests, creates a portable ZIP, installer, corresponding-source ZIP and SHA-256 manifest. Pushes and PRs build/test and upload artifacts only. Run Actions > Custom Edition build and release > Run workflow on main with publish enabled to publish an experimental prerelease once per CUSTOM_VERSION as monsgeek-v<VERSION>. Existing releases are never replaced automatically. PR builds cannot publish. This is separate from upstream's tags and release notifications. Never enable the stable channel here.
+On main, the custom Windows workflow builds and runs tests, creates a portable ZIP, installer, corresponding-source ZIP and SHA-256 manifest. Ordinary pushes and PRs build/test and upload artifacts only. An explicit main-branch commit message containing [publish-release], or a manual Actions > Custom Edition build and release > Run workflow on main with publish enabled, requests an experimental prerelease once per CUSTOM_VERSION as monsgeek-v<VERSION>. Publication still requires all tests to succeed. Existing releases are never replaced automatically. PR builds cannot publish. This is separate from upstream's tags and release notifications. Never enable the stable channel here.
 
 
 <a id="release-signing"></a>
@@ -70,7 +70,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\new-release-ke
 
 3. Set a strong password locally. The private key is encrypted outside the repository at %USERPROFILE%\.batteryhub-monsgeek\release-key.wbk. Back it up securely. **Never send the private key or password to chat, GitHub or CI.**
 4. Commit/push only src/update_public_key.h (public key). The first installed build must include it. If a keyless build was installed, upgrade it manually once to a build carrying the key.
-5. Run the Custom Edition workflow on main with publish enabled. Download the new release's manifest and all files listed in it to an ordinary folder. Audit the source/build and asset checksums before signing. From the trusted clone:
+5. Request a release through the Custom Edition workflow on main (publish enabled) or an explicit [publish-release] main commit. Download the new release's manifest and all files listed in it to an ordinary folder. Audit the source/build and asset checksums before signing. From the trusted clone:
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\sign-release.ps1 -Version 0.1.0 -SumsFile "D:\release\SHA256SUMS.txt"

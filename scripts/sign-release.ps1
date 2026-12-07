@@ -1,109 +1,108 @@
-# Signs a release's SHA256SUMS.txt with your release key, after CI has published the release:
-#   powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Version 1.2.3
-# It downloads SHA256SUMS.txt from the release, shows it, signs it after you confirm, and writes
-# SHA256SUMS.txt.sig. Upload that file to the release (the script opens the page). Until then the app
-# shows the update but does not offer to install it.
+# Sign an audited Custom Edition release locally. No private key belongs in GitHub or CI.
+# Download every asset named in SHA256SUMS.txt, then pass the local manifest with -SumsFile.
+[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$KeyFile = (Join-Path $env:USERPROFILE '.batteryhub-monsgeek\release-key.wbk'),
-    [string]$SumsFile,       # sign a local SHA256SUMS.txt instead of downloading the release's
-    [string]$OutFile,        # default: SHA256SUMS.txt.sig in the current folder
-    [Security.SecureString]$Password,  # for tests; normally asked for
-    [switch]$Yes             # do not ask before signing
+    [string]$SumsFile,
+    [string]$OutFile,
+    [Security.SecureString]$Password,
+    [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'release-key.psm1') -Force
-$repo = 'bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd'
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be MAJOR.MINOR.PATCH, for example 1.2.3.' }
-if (-not (Test-Path -LiteralPath $KeyFile)) { throw "No key file at $KeyFile. Create one with scripts\new-release-key.ps1." }
-if (-not $OutFile) { $OutFile = Join-Path (Get-Location) 'SHA256SUMS.txt.sig' }
-
+$repo = 'bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition'
+$root = Split-Path $PSScriptRoot -Parent
+if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or $Version -eq '0.0.0') {
+    throw 'Version must be a nonzero MAJOR.MINOR.PATCH.'
+}
+foreach ($part in $Version.Split('.')) {
+    if ($part.Length -gt 5 -or [int]$part -gt 65535) { throw 'Version component exceeds 65535.' }
+}
+if (-not (Test-Path -LiteralPath $KeyFile -PathType Leaf)) { throw "No release key file: $KeyFile" }
 if (-not $SumsFile) {
-    $SumsFile = Join-Path (Get-Location) "SHA256SUMS.txt"
-    if (Test-Path -LiteralPath $SumsFile) { throw 'Use -SumsFile for an existing, locally verified manifest.' }
+    $SumsFile = Join-Path (Get-Location) 'SHA256SUMS.txt'
+    if (Test-Path -LiteralPath $SumsFile) { throw 'Pass -SumsFile for an existing local manifest.' }
     $url = "https://github.com/$repo/releases/download/monsgeek-v$Version/SHA256SUMS.txt"
     Write-Host "Downloading $url"
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest $url -OutFile $SumsFile -UseBasicParsing
 }
-$data = [IO.File]::ReadAllBytes($SumsFile)
+$manifestPath = (Resolve-Path -LiteralPath $SumsFile).Path
+$manifestDir = Split-Path $manifestPath -Parent
+if (-not $OutFile) { $OutFile = Join-Path $manifestDir 'SHA256SUMS.txt.sig' }
+if ([IO.Path]::GetFullPath($OutFile) -eq [IO.Path]::GetFullPath($manifestPath)) {
+    throw 'Signature output must not overwrite the manifest.'
+}
+$data = [IO.File]::ReadAllBytes($manifestPath)
+if ($data.Length -eq 0 -or $data.Length -gt 65536) { throw 'Invalid manifest size.' }
 $text = [Text.Encoding]::ASCII.GetString($data)
-$setup = "BatteryHub-MonsGeek-Setup-$Version.exe"
-if ([regex]::Matches($text, "(?m)^[0-9a-fA-F]{64} [ *]$([regex]::Escape($setup))\r?$").Count -ne 1) { throw "SHA256SUMS.txt must list $setup exactly once." }
-
-# If this PC has the same files (for example a local build), they must match the list.
-$root = Split-Path $PSScriptRoot -Parent
-foreach ($line in $text -split "`n") {
-    if ($line -match '^([0-9a-fA-F]{64}) [ *](.+?)\r?$') {
-        $name = $Matches[2]
-        $expectedHash = $Matches[1].ToUpperInvariant()
-        if ($name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*
+$required = @(
+    "BatteryHub-MonsGeek-Setup-$Version.exe",
+    "BatteryHub-MonsGeek-$Version-portable.zip",
+    "BatteryHub-MonsGeek-$Version-source.zip"
+)
+$seen = @{}
+foreach ($rawLine in ($text -split '\n')) {
+    $line = $rawLine.TrimEnd([char]13)
+    if ($line.Length -eq 0) { continue }
+    if ($line -cnotmatch '^([0-9a-fA-F]{64}) [ *]([A-Za-z0-9][A-Za-z0-9._-]*)$') {
+        throw 'Malformed checksum entry or unsafe asset name.'
     }
+    $name = $Matches[2]
+    $expectedHash = $Matches[1].ToUpperInvariant()
+    if ($name.EndsWith('.') -or $name -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' -or $name -match '^SHA256SUMS\.txt(\.sig)?$' -or $seen.ContainsKey($name)) {
+        throw "Duplicate or unsafe asset name: $name"
+    }
+    $seen[$name] = $true
+    # Deliberately do not fall back to another folder or a different build.
+    $local = Join-Path $manifestDir $name
+    if (-not (Test-Path -LiteralPath $local -PathType Leaf)) {
+        throw "Download the release asset next to SHA256SUMS.txt before signing: $name"
+    }
+    $file = Get-Item -LiteralPath $local
+    if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing a linked release asset: $name"
+    }
+    $hash = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash
+    if ($hash -ne $expectedHash) { throw "Release asset checksum mismatch: $name" }
+    Write-Host "  $name : verified"
+}
+foreach ($name in $required) {
+    if (-not $seen.ContainsKey($name)) { throw "Required release asset missing from manifest: $name" }
 }
 
 Write-Host ''
 Write-Host $text
 if (-not $Yes) {
-    $answer = Read-Host "Sign this list for version $Version? Only do this for a release you published (y/n)"
-    if ($answer -ne 'y') { Write-Host 'Not signed.'; exit 1 }
+    $answer = Read-Host "Sign this verified list for Custom Edition $Version? Only sign a release you have audited (y/n)"
+    if ($answer -ne 'y') { Write-Host 'Not signed.'; return }
 }
 if (-not $Password) { $Password = Read-Host 'Key password' -AsSecureString }
 
-$private = Unprotect-ReleaseKey ([IO.File]::ReadAllBytes($KeyFile)) $Password
-$key = [Security.Cryptography.CngKey]::Import($private, [Security.Cryptography.CngKeyBlobFormat]::EccPrivateBlob)
-[Array]::Clear($private, 0, $private.Length)
-$ecdsa = New-Object Security.Cryptography.ECDsaCng($key)
-$ecdsa.HashAlgorithm = [Security.Cryptography.CngAlgorithm]::Sha256
-$signature = $ecdsa.SignData($data)  # IEEE P1363: 64 bytes r || s, what the app's BCrypt check expects
-$publicText = Get-PublicKeyText $key
-$key.Dispose()
-
-if (-not (Test-ReleaseSignature $data $signature $publicText)) { throw 'The new signature did not verify. Nothing was written.' }
-$header = [IO.File]::ReadAllText((Join-Path $root 'src\update_public_key.h'))
-if ($header -notmatch [regex]::Escape($publicText)) {
-    throw 'This key is not in src\update_public_key.h. Refusing to publish an unusable signature.'
-}
-[IO.File]::WriteAllText($OutFile, [Convert]::ToBase64String($signature) + "`n", (New-Object Text.UTF8Encoding($false)))
-Write-Host ''
-Write-Host "Signature written to $OutFile"
-Write-Host "Upload it to the monsgeek-v$Version release as SHA256SUMS.txt.sig:"
-Write-Host "  https://github.com/$repo/releases/edit/monsgeek-v$Version"
-if (-not $Yes) { Start-Process "https://github.com/$repo/releases/edit/monsgeek-v$Version" }
-) { throw 'Unexpected manifest file name.' }
-        $local = Join-Path (Split-Path (Resolve-Path -LiteralPath $SumsFile).Path -Parent) $name
-        if (-not (Test-Path -LiteralPath $local -PathType Leaf)) { $local = Join-Path $root "dist\$name" }
-        if (-not (Test-Path -LiteralPath $local -PathType Leaf)) { throw "Download the release asset next to SHA256SUMS.txt before signing: $name" }
-        $hash = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash
-        if ($hash -ne $expectedHash) { throw "Release asset checksum mismatch: $name" }
-        Write-Host "  $name : verified"
+$private = $null
+$key = $null
+$ecdsa = $null
+try {
+    $private = Unprotect-ReleaseKey ([IO.File]::ReadAllBytes($KeyFile)) $Password
+    $key = [Security.Cryptography.CngKey]::Import($private, [Security.Cryptography.CngKeyBlobFormat]::EccPrivateBlob)
+    $publicText = Get-PublicKeyText $key
+    $header = [IO.File]::ReadAllText((Join-Path $root 'src\update_public_key.h'))
+    if ($header -notmatch [regex]::Escape('"' + $publicText + '"')) {
+        throw 'The signing key does not match the trusted public key in src\update_public_key.h.'
     }
+    $ecdsa = New-Object Security.Cryptography.ECDsaCng($key)
+    $ecdsa.HashAlgorithm = [Security.Cryptography.CngAlgorithm]::Sha256
+    $signature = $ecdsa.SignData($data)
+    if ($signature.Length -ne 64 -or -not (Test-ReleaseSignature $data $signature $publicText)) {
+        throw 'The new signature did not verify; nothing was written.'
+    }
+    [IO.File]::WriteAllText($OutFile, [Convert]::ToBase64String($signature) + [char]10, [Text.UTF8Encoding]::new($false))
+} finally {
+    if ($ecdsa) { $ecdsa.Dispose() }
+    if ($key) { $key.Dispose() }
+    if ($private) { [Array]::Clear($private, 0, $private.Length) }
 }
-
-Write-Host ''
-Write-Host $text
-if (-not $Yes) {
-    $answer = Read-Host "Sign this list for version $Version? Only do this for a release you published (y/n)"
-    if ($answer -ne 'y') { Write-Host 'Not signed.'; exit 1 }
-}
-if (-not $Password) { $Password = Read-Host 'Key password' -AsSecureString }
-
-$private = Unprotect-ReleaseKey ([IO.File]::ReadAllBytes($KeyFile)) $Password
-$key = [Security.Cryptography.CngKey]::Import($private, [Security.Cryptography.CngKeyBlobFormat]::EccPrivateBlob)
-[Array]::Clear($private, 0, $private.Length)
-$ecdsa = New-Object Security.Cryptography.ECDsaCng($key)
-$ecdsa.HashAlgorithm = [Security.Cryptography.CngAlgorithm]::Sha256
-$signature = $ecdsa.SignData($data)  # IEEE P1363: 64 bytes r || s, what the app's BCrypt check expects
-$publicText = Get-PublicKeyText $key
-$key.Dispose()
-
-if (-not (Test-ReleaseSignature $data $signature $publicText)) { throw 'The new signature did not verify. Nothing was written.' }
-$header = [IO.File]::ReadAllText((Join-Path $root 'src\update_public_key.h'))
-if ($header -notmatch [regex]::Escape($publicText)) {
-    throw 'This key is not in src\update_public_key.h. Refusing to publish an unusable signature.'
-}
-[IO.File]::WriteAllText($OutFile, [Convert]::ToBase64String($signature) + "`n", (New-Object Text.UTF8Encoding($false)))
-Write-Host ''
 Write-Host "Signature written to $OutFile"
-Write-Host "Upload it to the monsgeek-v$Version release as SHA256SUMS.txt.sig:"
-Write-Host "  https://github.com/$repo/releases/edit/monsgeek-v$Version"
+Write-Host "Upload only SHA256SUMS.txt.sig to https://github.com/$repo/releases/edit/monsgeek-v$Version"
 if (-not $Yes) { Start-Process "https://github.com/$repo/releases/edit/monsgeek-v$Version" }

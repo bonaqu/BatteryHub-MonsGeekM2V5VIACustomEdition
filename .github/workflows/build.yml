@@ -36,6 +36,12 @@ jobs:
           "WB_CHANNEL=custom" >> $env:GITHUB_ENV
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      - name: Test release signing scripts (temporary test key only)
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-release-signing.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Release signing regression failed' }
+
       - name: Build Windows x64 application
         shell: msys2 {0}
         run: make -j2 VERSION="$WB_VERSION" CHANNEL="$WB_CHANNEL"
@@ -78,7 +84,7 @@ jobs:
 
   release:
     needs: build
-    if: github.repository_id == '1487094404' && github.repository == 'bonaqu/BatteryHub-MonsGeekM2V5VIACustomEd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.repository_id == '1487094404' && github.repository == 'bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
