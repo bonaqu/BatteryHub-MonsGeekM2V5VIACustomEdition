@@ -12,8 +12,8 @@
 AppId={{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}
 AppName=BatteryHub
 AppVersion={#AppVersion}
-AppVerName=BatteryHub {#AppVersion}
-AppPublisher=BatteryHub contributors
+AppVerName=BatteryHub - MonsGeek M2 V5 VIA Custom Edition {#AppVersion}
+AppPublisher=BatteryHub contributors; Custom Edition by bonaqu
 DefaultDirName={autopf}\BatteryHub
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -50,6 +50,7 @@ Source: "{#Root}\BatteryHub.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\third_party\headsetcontrol\headsetcontrol.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Root}\installer\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\CUSTOM_EDITION.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; Before 1.1.0 the app was called Wireless Battery: remove its exe and Start menu shortcut on upgrade.

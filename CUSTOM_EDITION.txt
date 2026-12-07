@@ -1,0 +1,9 @@
+BatteryHub — MonsGeek M2 V5 VIA Custom Edition
+Modified by bonaqu, 2026-12-07. Unofficial experimental fork of BatteryHub by krisgfx9.
+Desktop application: GPL-3.0, see LICENSE.txt / LICENSE.
+Source: https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd.
+The original source and its credits remain with upstream.
+The M2 V5 VIA 2.4 GHz feature requires a separate experimental keyboard firmware patch.
+This installer does not flash the keyboard. Use the exact-model firmware instructions in the repository and proceed at your own risk.
+Hardware verified on one US ANSI keyboard; discharge dynamics observed; full-range accuracy, charge indication and long-term sleep behavior not established.
+Official auto-updates are disabled in this edition.
