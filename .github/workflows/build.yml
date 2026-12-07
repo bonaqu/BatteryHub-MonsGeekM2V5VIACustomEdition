@@ -36,9 +36,9 @@ jobs:
           "WB_CHANNEL=custom" >> $env:GITHUB_ENV
           "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Validate Russian UI catalog and source-language coverage
+      - name: Validate all UI catalogs and source-language coverage
         shell: pwsh
-        run: python scripts/check-localization.py
+        run: python scripts/check-localization.py --all-languages
 
       - name: Test release signing scripts (temporary test key only)
         shell: pwsh

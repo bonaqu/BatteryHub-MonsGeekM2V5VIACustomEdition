@@ -39,6 +39,17 @@ int main() {
            == L"Примерно (данные 0x11, флаги 0x22)");
     assert(i18n::DeviceDetail(L"unrecognized protocol value") == L"unrecognized protocol value");
 
+    assert(std::wstring(T(L"Default battery alert")) == L"Предупреждение о заряде");
+    const auto required = g_phrases;
+    assert(required.size() >= 414 && g_sources.size() == 20);
+    for (const auto& [code, source] : g_sources) {
+        g_choice = code;
+        Apply();
+        assert(i18n::ActiveCode() == code);
+        assert(i18n::Rtl() == (code == L"ar" || code == L"fa" || code == L"he"));
+        for (const auto& [key, value] : required)
+            assert(g_phrases.count(key) && !g_phrases.at(key).empty());
+    }
     // English remains the original source language, even after Russian was active.
     g_choice = L"en";
     Apply();

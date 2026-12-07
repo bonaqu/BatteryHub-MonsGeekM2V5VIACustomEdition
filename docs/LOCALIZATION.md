@@ -22,4 +22,4 @@ The Custom Edition keeps the upstream language model: English is the canonical U
 
 ## 0.1.2 coverage audit
 
-The checker now prints missing-key counts for all bundled language files and can enforce completeness with `python scripts/check-localization.py --all-languages`. Existing translations and custom overrides remain intact. Missing translations fall back to source English until completed; identical protocol/product names are intentional. Full catalog coverage does not replace native-speaker review or RTL layout testing.
+All 20 bundled translation catalogs contain the 414 required UI phrases. English remains the source language. CI now runs `python scripts/check-localization.py --all-languages` to reject missing entries or changed placeholders, and the Windows resource test exercises every built-in language. Existing translations and custom overrides remain intact. Identical protocol/product names and shared terminology are intentional. Full catalog coverage does not replace native-speaker review or real-device visual testing.
