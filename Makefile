@@ -230,7 +230,7 @@ test-i18n: build/app_res.o
 
 test-settings-center:
 	@mkdir -p build
-	$(CXX) $(CXXFLAGS) -UNDEBUG tests/settings_center_test.cpp -o build/settings_center_test.exe -lgdi32 -luser32 -lcomctl32
+	$(CXX) $(CXXFLAGS) -DUNICODE -D_UNICODE -UNDEBUG tests/settings_center_test.cpp -o build/settings_center_test.exe -lgdi32 -luser32 -lcomctl32
 	./build/settings_center_test.exe
 
 FORCE:
