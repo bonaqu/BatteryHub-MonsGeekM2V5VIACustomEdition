@@ -78,6 +78,23 @@ int main() {
     assert(inputOnlyInfos[0].in == 9);
     assert(inputOnlyInfos[0].feat == 0);
 
-    printf("linux HID report descriptor tests passed\n");
+    // Control-report conversion: preserve a numbered ID and restore the
+    // synthetic zero ID for unnumbered reports. Reject invalid replies.
+    std::vector<BYTE> input;
+    assert(NormalizeControlInputReport(6, {6, 42, 99}, 2, input));
+    assert((input == std::vector<BYTE>{6, 42}));
+    assert(NormalizeControlInputReport(0, {0, 42}, 2, input));
+    assert((input == std::vector<BYTE>{0, 0, 42}));
+    assert(NormalizeControlInputReport(0, {42, 99}, 2, input));
+    assert((input == std::vector<BYTE>{0, 42, 99}));
+    assert(!NormalizeControlInputReport(6, {7, 42}, 2, input) && input.empty());
+    assert(!NormalizeControlInputReport(6, {6, 42}, 3, input) && input.empty());
+    assert(!NormalizeControlInputReport(0, {}, -1, input) && input.empty());
+    assert(!NormalizeControlInputReport(0, {}, 0, input) && input.empty());
+    HidDev unopened;
+    input = {6, 42};
+    assert(!unopened.GetInputReport(6, input) && input.empty());
+
+    printf("linux HID report descriptor and control input tests passed\n");
     return 0;
 }

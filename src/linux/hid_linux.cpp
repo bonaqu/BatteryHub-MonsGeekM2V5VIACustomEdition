@@ -302,6 +302,42 @@ bool HidDev::GetFeatureByte(BYTE reportId, BYTE& value) {
     return true;
 }
 
+// hidraw GET_INPUT uses the control endpoint, as opposed to a queued interrupt read.
+// The kernel returns report ID for numbered reports and payload only for unnumbered
+// reports. Restore ID 0 in the latter case to match HidDev's Windows contract.
+// See https://docs.kernel.org/hid/hidraw.html (HIDIOCGINPUT).
+namespace {
+bool NormalizeControlInputReport(BYTE reportId, const std::vector<BYTE>& raw,
+                                 int received, std::vector<BYTE>& out) {
+    out.clear();
+    if (received <= 0 || (size_t)received > raw.size()) return false;
+    if (reportId != 0 && raw[0] != reportId) return false;
+    if (reportId == 0) out.push_back(0);
+    out.insert(out.end(), raw.begin(), raw.begin() + received);
+    return true;
+}
+}
+
+bool HidDev::GetInputReport(BYTE reportId, std::vector<BYTE>& out) {
+    out.clear();
+#ifdef HIDIOCGINPUT
+    if (!ok() || !c_.inLen()) return false;
+    // Unnumbered Linux input lengths describe the payload, so reserve the
+    // extra report-ID byte required by the ioctl request.
+    const size_t size = (size_t)c_.inLen() + (reportId == 0 ? 1u : 0u);
+    if (size >= (1u << _IOC_SIZEBITS)) return false;
+    std::vector<BYTE> raw(size, 0);
+    raw[0] = reportId;
+    int received = ioctl(fd_, HIDIOCGINPUT(raw.size()), raw.data());
+    if (reportId == 0 && received > (int)c_.inLen()) return false;
+    return NormalizeControlInputReport(reportId, raw, received, out);
+#else
+    (void)reportId;
+    // Older kernel headers do not expose this ioctl. Fail without fabricating data.
+    return false;
+#endif
+}
+
 // ---- helpers (same behaviour as the Windows backend) ------------------------------------------
 
 std::wstring HidProduct(const HidColl& c) { return c.product; }

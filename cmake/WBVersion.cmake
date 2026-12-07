@@ -2,13 +2,13 @@
 # The Windows C++ sources include "../build/version.h" (relative to src/), so the
 # header must exist at <source>/build/version.h; the Linux build consumes it via
 # the wb_headers interface target. Override with -DWB_VERSION=MAJOR.MINOR.PATCH
-# -DWB_CHANNEL=dev|test|stable.
+# -DWB_CHANNEL=dev|test|custom (this fork cannot build the upstream stable channel).
 
 set(WB_VERSION "${PROJECT_VERSION}" CACHE STRING "Application version (MAJOR.MINOR.PATCH)")
-set(WB_CHANNEL "stable" CACHE STRING "Build channel (dev, test or stable)")
+set(WB_CHANNEL "dev" CACHE STRING "Build channel (dev, test or custom)")
 
-if(NOT WB_CHANNEL MATCHES "^(dev|test|stable)$")
-    message(FATAL_ERROR "WB_CHANNEL must be dev, test or stable, got '${WB_CHANNEL}'")
+if(NOT WB_CHANNEL MATCHES "^(dev|test|custom)$")
+    message(FATAL_ERROR "WB_CHANNEL must be dev, test or custom, got '${WB_CHANNEL}'")
 endif()
 if(NOT WB_VERSION MATCHES "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
     message(FATAL_ERROR "WB_VERSION must be MAJOR.MINOR.PATCH without leading zeros, got '${WB_VERSION}'")
@@ -25,14 +25,15 @@ foreach(_part IN ITEMS WB_VERSION_MAJOR WB_VERSION_MINOR WB_VERSION_PATCH)
     endif()
 endforeach()
 
-if(WB_CHANNEL STREQUAL "stable" AND WB_VERSION STREQUAL "0.0.0")
-    message(FATAL_ERROR "A stable channel cannot use version 0.0.0")
+if(WB_CHANNEL STREQUAL "custom" AND WB_VERSION STREQUAL "0.0.0")
+    message(FATAL_ERROR "A custom channel cannot use version 0.0.0")
 endif()
 
-if(WB_CHANNEL STREQUAL "stable")
-    set(WB_OFFICIAL_RELEASE 1)
+set(WB_OFFICIAL_RELEASE 0)
+if(WB_CHANNEL STREQUAL "custom")
+    set(WB_CUSTOM_RELEASE 1)
 else()
-    set(WB_OFFICIAL_RELEASE 0)
+    set(WB_CUSTOM_RELEASE 0)
 endif()
 
 # Match generate-version.ps1: emit into <source>/build so the literal
