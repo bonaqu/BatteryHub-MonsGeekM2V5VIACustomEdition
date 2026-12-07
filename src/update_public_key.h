@@ -4,6 +4,6 @@
 // Empty: checks work, but in-app installation is disabled. Never commit the private key.
 namespace updates {
 inline constexpr const char* ReleaseKeys[] = {
-    "",
+    "RUNTMSAAAAC/yrwDJQG4adMM/BIGFAtDac24AaF+H9XHnGjrGkwGcsGfc3Ik1rzulcqu+wZtDYjCBJw/yPTP2nfMsfaxi2WQ",
 };
 }
