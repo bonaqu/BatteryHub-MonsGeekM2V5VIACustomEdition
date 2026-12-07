@@ -16,7 +16,7 @@
 namespace updates {
 namespace {
 constexpr const wchar_t* Settings = L"Software\\WirelessBattery";
-constexpr const wchar_t* Cache = L"Software\\WirelessBattery\\Updates";
+constexpr const wchar_t* Cache = L"Software\\WirelessBattery\\MonsGeekUpdates";
 enum class Operation { Idle, Checking, Downloading, Installing };
 struct Result {
     ReleaseInfo release;
@@ -121,7 +121,7 @@ Result FetchRelease() {
     }
     HINTERNET connection = WinHttpConnect(session, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
     HINTERNET req = connection ? WinHttpOpenRequest(connection, L"GET",
-        L"/repos/krisgfx9/Wireless-Device-Battery-Monitor/releases/latest", nullptr,
+        L"/repos/bonaqu/BatteryHub-MonsGeekM2V5VIACutomEd./releases?per_page=20", nullptr,
         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
     DWORD redirect = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
     bool configured = req && WinHttpSetOption(req, WINHTTP_OPTION_REDIRECT_POLICY, &redirect, sizeof(redirect));
@@ -130,7 +130,7 @@ Result FetchRelease() {
         !cancelled && GetTickCount64() < deadline && WinHttpReceiveResponse(req, nullptr)) {
         DWORD status = 0, size = sizeof(status);
         WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &size, nullptr);
-        if (status == 404) out.success = true;
+        if (status == 404) out.error = L"GitHub could not provide update information. Please try again later.";
         else if (status == 403 || status == 429) {
             auto now = Now();
             auto delay = Decimal(Header(req, WINHTTP_QUERY_CUSTOM, L"Retry-After"));
@@ -151,7 +151,7 @@ Result FetchRelease() {
             }
             Version current;
             ParseVersion(appversion::text, current);
-            if (complete && ParseRelease(body, current, out.release) != ReleaseResult::Invalid) out.success = true;
+            if (complete && ParseReleaseList(body, current, out.release) != ReleaseResult::Invalid) out.success = true;
             else out.error = L"GitHub returned invalid update information. Please try again later.";
         } else out.error = L"GitHub could not provide update information. Please try again later.";
     }
@@ -206,7 +206,8 @@ void CleanDownloadsIn(const std::wstring& root, const std::wstring& prefix) {
         auto seconds = written.QuadPart / 10000000 - 11644473600ULL;
         if (!hex || seconds > Now() || Now() - seconds < 86400) continue;
         auto directory = root + name;
-        for (const wchar_t* file : { L"\\update-setup.part", L"\\update-setup.exe", L"\\update-helper.exe" })
+        for (const wchar_t* file : { L"\\update-setup.part", L"\\update-setup.exe", L"\\update-helper.exe",
+                                     L"\\SHA256SUMS.txt", L"\\SHA256SUMS.txt.sig" })
             DeleteFileW((directory + file).c_str());
         RemoveDirectoryW(directory.c_str()); // Non-recursive; unknown files keep the directory intact.
     } while (FindNextFileW(search, &entry));
@@ -216,10 +217,7 @@ void CleanDownloadsIn(const std::wstring& root, const std::wstring& prefix) {
 void CleanOldDownloads() {
     auto root = DownloadRoot();
     if (!root.empty()) CleanDownloadsIn(root + L"\\", L"");
-    // Version 1.1.0 downloaded to %TEMP%\WirelessBattery-update-<hex>; remove what it left behind.
-    wchar_t temporary[32768];
-    DWORD length = GetTempPathW(ARRAYSIZE(temporary), temporary);
-    if (length && length < ARRAYSIZE(temporary)) CleanDownloadsIn(temporary, L"WirelessBattery-update-");
+    // Never touch the original application's update folders.
 }
 }
 
@@ -227,9 +225,9 @@ void Initialize() {
     CleanOldDownloads();
     started = GetTickCount64();
     DWORD enabled = 1, size = sizeof(enabled);
-    RegGetValueW(HKEY_CURRENT_USER, Settings, L"AutoCheckUpdates", RRF_RT_REG_DWORD, nullptr, &enabled, &size);
+    RegGetValueW(HKEY_CURRENT_USER, Settings, L"AutoCheckMonsGeekUpdates", RRF_RT_REG_DWORD, nullptr, &enabled, &size);
     automatic = enabled != 0;
-    if (!appversion::official) return;
+    if (!appversion::custom) return;
     schedule = { ReadTime(L"LastAttempt"), ReadTime(L"NextAutomatic"), ReadTime(L"RetryAfter") };
     wchar_t tag[64]{};
     size = sizeof(tag);
@@ -238,7 +236,7 @@ void Initialize() {
     if (RegGetValueW(HKEY_CURRENT_USER, Cache, L"AvailableVersion", RRF_RT_REG_SZ, nullptr, tag, &size) == ERROR_SUCCESS) {
         std::string ascii;
         for (wchar_t c : tag) { if (!c) break; if (c > 127) { ascii.clear(); break; } ascii += (char)c; }
-        if (ParseVersion(ascii, cached) && Newer(cached, current)) {
+        if (ParseReleaseTag(ascii, cached) && Newer(cached, current)) {
             known.version = cached;
             known.tag = ascii;
             known.page = std::string("https://github.com/") + Repository + "/releases/tag/" + ascii;
@@ -276,7 +274,7 @@ void Tick(HWND owner) {
             else ShowMessage(owner, L"BatteryHub is up to date.");
         }
     }
-    if (appversion::official && automatic && operation == Operation::Idle && GetTickCount64() - started >= 30000 && schedule.Due(Now()))
+    if (appversion::custom && automatic && operation == Operation::Idle && GetTickCount64() - started >= 30000 && schedule.Due(Now()))
         StartCheck(false);
 }
 
@@ -289,13 +287,13 @@ void Shutdown() {
 }
 
 bool Busy() { return dialogOpen || operation != Operation::Idle; }
-bool AutomaticEnabled() { return automatic && appversion::official; }
-bool Supported() { return appversion::official; }
+bool AutomaticEnabled() { return automatic && appversion::custom; }
+bool Supported() { return appversion::custom; }
 void ToggleAutomatic() {
-    if (!appversion::official) return;
+    if (!appversion::custom) return;
     automatic = !automatic;
     DWORD value = automatic;
-    RegSetKeyValueW(HKEY_CURRENT_USER, Settings, L"AutoCheckUpdates", REG_DWORD, &value, sizeof(value));
+    RegSetKeyValueW(HKEY_CURRENT_USER, Settings, L"AutoCheckMonsGeekUpdates", REG_DWORD, &value, sizeof(value));
 }
 
 std::wstring MenuLabel() {
@@ -307,12 +305,13 @@ std::wstring MenuLabel() {
 
 void Activate(HWND owner) {
     if (Busy() || shuttingDown) return;
-    if (!appversion::official) {
+    if (!appversion::custom) {
         ShowMessage(owner, L"This is a development build. Automatic release updates are disabled to preserve local changes.");
         return;
     }
-    if (!known.tag.empty()) { ShowAvailable(owner); return; }
+    // Refresh metadata before offering an install (a cached version never proves a release is signed).
     if (!schedule.ManualAllowed(Now())) {
+        if (!known.tag.empty()) { ShowAvailable(owner); return; }
         ShowMessage(owner, L"Please wait before checking again. GitHub may temporarily limit update checks.");
         return;
     }
@@ -324,7 +323,7 @@ std::wstring DownloadRoot() {
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, ARRAYSIZE(local));
     if (!n || n >= ARRAYSIZE(local)) return {};
     std::wstring folder = std::wstring(local) + L"\\WirelessBattery";
-    for (const wchar_t* part : { L"", L"\\updates" }) {
+    for (const wchar_t* part : { L"", L"\\monsgeek-updates" }) {
         folder += part;
         if (!CreateDirectoryW(folder.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return {};
         DWORD attributes = GetFileAttributesW(folder.c_str());
@@ -427,17 +426,29 @@ bool GetText(const std::string& url, std::uint64_t expected, ULONGLONG deadline,
     });
 }
 
+// Store the already verified manifest for independent verification by the update helper.
+bool WriteUpdateSidecar(const std::wstring& path, const std::string& data) {
+    if (data.empty() || data.size() > MaxSumsBytes) return false;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    bool ok = WriteFile(h, data.data(), (DWORD)data.size(), &written, nullptr) && written == data.size();
+    CloseHandle(h);
+    if (!ok) DeleteFileW(path.c_str());
+    return ok;
+}
+
 Result DownloadRelease() {
     Result out = FetchRelease(); // Never use cached download metadata for execution.
     if (!out.success) return out;
     out.success = false;
     if (out.release.tag.empty()) { out.error = L"This update is no longer available. Check for updates again."; return out; }
-    if (!out.release.CanInstall()) { out.error = L"This release has no signed Windows installer yet. Please use Release notes to download it manually."; return out; }
+    if (!ReleaseKeyConfigured() || !out.release.CanInstall()) { out.error = L"This release has no signed Windows installer yet. Please use Release notes to download it manually."; return out; }
     ULONGLONG deadline = GetTickCount64() + 600000;
     // First the maintainer's signature: the setup is only accepted if its hash is in a checksum list
     // signed with a key GitHub never sees, and the same hash GitHub lists for the file.
     std::string sums, signature, signedHash;
-    std::string setupName = "BatteryHub-Setup-" + VersionText(out.release.version) + ".exe";
+    std::string setupName = SetupName(out.release.version);
     if (!GetText(out.release.sumsUrl, out.release.sumsSize, deadline, sums) ||
         !GetText(out.release.signatureUrl, out.release.signatureSize, deadline, signature)) {
         out.error = cancelled ? L"Update download cancelled." : L"Could not download the update's signature. Please try again later.";
@@ -459,12 +470,17 @@ Result DownloadRelease() {
         });
     if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
     if (complete && !cancelled && VerifyFile(partial, out.release.sha256, out.release.size) &&
-        MoveFileW(partial.c_str(), final.c_str())) {
+        MoveFileW(partial.c_str(), final.c_str()) &&
+        WriteUpdateSidecar(directory + L"\\SHA256SUMS.txt", sums) &&
+        WriteUpdateSidecar(directory + L"\\SHA256SUMS.txt.sig", signature)) {
         out.success = true;
         out.error.clear();
         out.file = final;
     } else {
         DeleteFileW(partial.c_str());
+        DeleteFileW(final.c_str());
+        DeleteFileW((directory + L"\\SHA256SUMS.txt").c_str());
+        DeleteFileW((directory + L"\\SHA256SUMS.txt.sig").c_str());
         RemoveDirectoryW(directory.c_str());
         out.error = cancelled ? L"Update download cancelled." :
             L"The update could not be downloaded or its integrity could not be verified. Your current version was kept.";
@@ -544,10 +560,13 @@ void DownloadAndInstall(HWND owner) {
 void ShowAvailable(HWND owner) {
     if (Busy() || shuttingDown) return;
     Installation installed = FindInstallation(ExecutablePath());
+    const bool canInstall = installed.valid && known.CanInstall() && ReleaseKeyConfigured();
     std::wstring content = TF(L"Installed version: {version}", { { L"version", appversion::wide } }) + L"\n" +
                            TF(L"Available version: {version}", { { L"version", Widen(known.tag) } });
     if (!installed.valid)
         content += std::wstring(L"\n\n") + T(L"This is a portable or unregistered copy. Download the portable ZIP from the release page.");
+    else if (!canInstall)
+        content += std::wstring(L"\n\n") + T(L"This release has no signed Windows installer yet. Please use Release notes to download it manually.");
     TASKDIALOG_BUTTON buttons[3] = {
         { 100, T(L"Download and install") }, { 101, T(L"Release notes") }, { IDCANCEL, T(L"Later") }
     };
@@ -556,8 +575,8 @@ void ShowAvailable(HWND owner) {
     config.pszWindowTitle = T(L"BatteryHub update");
     config.pszMainInstruction = T(L"A new version is available");
     config.pszContent = content.c_str();
-    config.pButtons = installed.valid ? buttons : buttons + 1;
-    config.cButtons = installed.valid ? 3 : 2;
+    config.pButtons = canInstall ? buttons : buttons + 1;
+    config.cButtons = canInstall ? 3 : 2;
     config.nDefaultButton = IDCANCEL;
     int clicked = IDCANCEL;
     dialogOpen = true;
@@ -565,7 +584,7 @@ void ShowAvailable(HWND owner) {
     dialogOpen = false;
     if (SUCCEEDED(status) && !shuttingDown) {
         if (clicked == 101) ShellExecuteW(owner, L"open", Widen(known.page).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-        if (clicked == 100) DownloadAndInstall(owner);
+        if (clicked == 100 && canInstall) DownloadAndInstall(owner);
     }
 }
 }

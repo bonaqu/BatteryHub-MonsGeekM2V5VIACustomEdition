@@ -1,5 +1,7 @@
 #include "update_apply.h"
 #include "update_win.h"
+#include "app_version.h"
+#include "update_signature.h"
 #include "i18n.h"
 #include <shellapi.h>
 #include <objbase.h>
@@ -87,10 +89,42 @@ bool InstalledVersion(const std::wstring& exe, const Version& expected) {
 }
 }
 
+// Do not trust a hash supplied on the helper command line alone. Re-read bounded,
+// independently signed sidecars and validate the version-specific package before elevation.
+static bool ReadUpdateSidecar(const std::wstring& path, size_t limit, std::string& out) {
+    out.clear();
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                          FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    BY_HANDLE_FILE_INFORMATION info{};
+    LARGE_INTEGER size{};
+    bool ok = GetFileInformationByHandle(h, &info) &&
+              !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
+              GetFileSizeEx(h, &size) && size.QuadPart > 0 && (std::uint64_t)size.QuadPart <= limit;
+    if (ok) {
+        out.resize((size_t)size.QuadPart);
+        DWORD got = 0;
+        ok = ReadFile(h, out.data(), (DWORD)out.size(), &got, nullptr) && got == out.size();
+    }
+    CloseHandle(h);
+    if (!ok) out.clear();
+    return ok;
+}
+
+static bool VerifyUpdateSidecars(const std::wstring& directory, const Version& version, const std::string& hash) {
+    std::string sums, signature, signedHash;
+    return ReleaseKeyConfigured() &&
+           ReadUpdateSidecar(directory + L"\\SHA256SUMS.txt", MaxSumsBytes, sums) &&
+           ReadUpdateSidecar(directory + L"\\SHA256SUMS.txt.sig", MaxSignatureBytes, signature) &&
+           VerifyReleaseSignature(sums, signature) &&
+           SignedHash(sums, SetupName(version), signedHash) && signedHash == hash;
+}
+
 bool StartApply(HWND owner, const std::wstring& installer, const ReleaseInfo& release, HANDLE* process) {
     auto target = ExecutablePath();
     auto installed = FindInstallation(target);
-    if (!installed.valid || !release.CanInstall() || !VerifyFile(installer, release.sha256, release.size)) {
+    if (!appversion::custom || !ReleaseKeyConfigured() || !installed.valid ||
+        !release.CanInstall() || !VerifyFile(installer, release.sha256, release.size)) {
         MessageBoxW(owner, T(L"The update or installation could not be verified. Please use the official release page."),
             T(L"BatteryHub update"), MB_OK | MB_ICONINFORMATION);
         return false;
@@ -115,7 +149,7 @@ bool StartApply(HWND owner, const std::wstring& installer, const ReleaseInfo& re
 
 int RunApplyMode(int argc, wchar_t** argv) {
     if (argc < 2 || wcscmp(argv[1], L"--apply-update") != 0) return -1;
-    if (argc != 8) return 2;
+    if (argc != 8 || !appversion::custom || !ReleaseKeyConfigured()) return 2;
     i18n::Init();  // the helper runs before the normal startup, so its messages need the language too
     std::wstring installer = argv[2], target = argv[5], self = ExecutablePath();
     auto slash = self.find_last_of(L'\\');
@@ -129,7 +163,10 @@ int RunApplyMode(int argc, wchar_t** argv) {
         if (!((directory[i] >= L'0' && directory[i] <= L'9') || (directory[i] >= L'a' && directory[i] <= L'f'))) return 2;
     std::string hash, inputHash = Ascii(argv[3]);
     Version expected;
-    if (!ValidDigest("sha256:" + inputHash, hash) || !ParseVersion(Ascii(argv[6]), expected)) return 2;
+    Version current;
+    if (!ValidDigest("sha256:" + inputHash, hash) || !ParseVersion(Ascii(argv[6]), expected) ||
+        !ParseVersion(appversion::text, current) || !Newer(expected, current) ||
+        !InstalledVersion(target, current) || !VerifyUpdateSidecars(directory, expected, hash)) return 2;
     wchar_t* end = nullptr;
     auto bytes = wcstoull(argv[4], &end, 10);
     if (!end || *end || !bytes || bytes > MaxDownloadBytes) return 2;
