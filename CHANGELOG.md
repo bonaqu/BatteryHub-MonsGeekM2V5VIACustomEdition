@@ -1,5 +1,14 @@
 # Custom Edition changelog / История изменений
 
+## 0.1.2 (in development)
+
+- Use consistent Russian battery wording, including Battery tracking and Default battery alert.
+- Back off idle discovery and repeated receiver requests for isolated MonsGeek and WLMouse receivers; force manual/device-event refreshes. Cached values are not new observations.
+- Show the receiver-response time separately from the unknown sample age of the MonsGeek protocol.
+- Correct seven-day graph range and use true time coordinates and visible gaps in history/hover/dashboard charts.
+
+**RU:** единая терминология, адаптивный опрос, достоверность показаний, реальная временная шкала и разрывы графиков. В разработке; не опубликованный релиз.
+
 ## 0.1.1
 
 - Complete the built-in Russian UI catalog, including taskbar menu, freshness, forecast labels, dashboard and notifications; keep source English, Windows automatic selection and user language overrides.

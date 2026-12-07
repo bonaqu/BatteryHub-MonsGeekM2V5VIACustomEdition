@@ -4,7 +4,7 @@ The Custom Edition keeps the upstream language model: English is the canonical U
 
 ## 0.1.1
 
-- 373 entries in the built-in Russian dictionary, including menu, graph captions, freshness, alerts, dashboard, connection labels, known dynamic driver details and update messages.
+- 373 entries in 0.1.1 in the built-in Russian dictionary, including menu, graph captions, freshness, alerts, dashboard, connection labels, known dynamic driver details and update messages.
 - Open dashboard, history and report windows refresh when the active language changes. The report retains existing form data and does not send anything during a language change.
 - The displayed duration and drain units follow the selected language. Device names, user aliases, stable keys, diagnostics and the machine-readable output retain their canonical values.
 - Native Windows system UI, product names, USB/HID/Bluetooth identifiers, user-supplied strings, and externally returned diagnostic/report text are not translated by this app.
