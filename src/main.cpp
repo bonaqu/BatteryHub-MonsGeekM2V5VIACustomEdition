@@ -766,7 +766,7 @@ std::wstring StatusText(const TrayEntry& e) {
         return off;
     }
     std::wstring t;
-    if (!s.levelText.empty() && s.percent >= 0) t = T(s.levelText);
+    if (!s.levelText.empty() && s.percent >= 0 && !s.cachedReading && !s.asleep) t = T(s.levelText);
     else if (s.percent >= 0 && !s.cachedReading && !s.asleep) t = std::to_wstring(s.percent) + L"%";
     else if (e.lastPct >= 0) t = TF(L"{percent}% (last known)", { { L"percent", std::to_wstring(e.lastPct) } });
     else t = T(L"unknown");
@@ -974,7 +974,7 @@ void UpdateWidget() {
         if (offline) it.text = L"\u00D7";  // clear status, not a stale percentage
         else if (e->st.percent >= 0) {
             // Never present a prediction as a live measurement for asleep, charging or full devices.
-            if (g_runtimeWidget && g_recordHistory && !e->st.asleep &&
+            if (g_runtimeWidget && g_recordHistory && reading_freshness::Confirmed(e->st) && !IsStale(*e) &&
                 !e->st.charging && !e->st.full)
                 it.text = battery_history::EstimatedRuntimeText(e->st.key);
             // Insufficient, stale or otherwise unavailable estimates keep the normal battery readout.
@@ -1009,7 +1009,10 @@ void UpdateWidget() {
             for (const auto& p : parts) it.status += (it.status.empty() ? L"" : L", ") + p;
             if (!it.status.empty()) it.status[0] = towupper(it.status[0]);
         }
-        if (!offline && !e->st.charging && reading_freshness::Confirmed(e->st) && !IsStale(*e)) {
+        const bool currentReading = reading_freshness::Confirmed(e->st) && !IsStale(*e) && e->lastReadingTick;
+        if (currentReading)
+            it.liveSecondsAgo = -(long long)(reading_freshness::AgeMs(e->lastReadingTick, GetTickCount64()) / 1000);
+        if (!offline && !e->st.charging && currentReading && it.liveSecondsAgo >= -300) {
             it.hoursLeft = battery_history::HoursRemaining(e->st.key);
             it.hoursLeftText = battery_history::RemainingText(e->st.key);
             if (it.hoursLeft < 0) {  // not enough for the estimate yet: a rough one, marked as approximate
@@ -1023,7 +1026,7 @@ void UpdateWidget() {
         if (e->st.pollDeferred) it.info.push_back(T(L"Polling deferred to save power"));
         if (e->st.sampleAgeUnknown) it.info.push_back(T(L"Receiver sample age unknown"));
         if (!e->st.via.empty() && e->st.via != L"demo") it.info.push_back(T(e->st.via));
-        if (it.dim && !offline && it.percent >= 0) it.info.push_back(T(L"Last known value"));
+        if (!currentReading && !offline && it.percent >= 0) it.info.push_back(T(L"Last known value"));
         if (g_hoverChart && g_recordHistory)
             for (const auto& pt : battery_history::Recent(e->st.key, 24)) it.trend.push_back({ pt.secondsAgo, pt.percent });
         items.push_back(it);

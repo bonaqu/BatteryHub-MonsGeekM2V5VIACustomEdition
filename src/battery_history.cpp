@@ -2,6 +2,7 @@
 #include "history_model.h"
 #include "demo_history.h"
 #include "runtime_estimate.h"
+#include "chart_policy.h"
 #include "i18n.h"
 #include "memory_trim.h"
 
@@ -152,7 +153,6 @@ bool AppsUseLightTheme() {
                  L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &sz);
     return v != 0;
 }
-constexpr int64_t kMaxConnectedGap = 4 * 3600;
 
 HFONT g_uiFont = nullptr;
 HFONT g_uiBold = nullptr;
@@ -441,9 +441,7 @@ void Paint(HWND w) {
                         std::max<int64_t>(0, sample.timestamp - since) / span);
                     const int y = plot.bottom - graphH * sample.percent / 100;
                     x = std::max(static_cast<int>(plot.left), std::min(x, static_cast<int>(plot.right)));
-                    const bool joined = previousTime >= 0 && sample.timestamp > previousTime &&
-                        sample.timestamp - previousTime <= kMaxConnectedGap &&
-                        std::abs(sample.percent - previousLevel) <= 25;
+                    const bool joined = previousTime >= 0 && chart_policy::Join(previousTime, previousLevel, sample.timestamp, sample.percent);
                     const bool rising = joined && sample.percent > previousLevel;
                     if (joined) {
                         HGDIOBJ pen = SelectObject(dc, rising ? increasePen : dataPen);
@@ -452,7 +450,8 @@ void Paint(HWND w) {
                         SelectObject(dc, pen);
                     }
                     // Sparse markers at 30 days avoid a heavy dotted line.
-                    if (i + 1 == points.size() || points.size() <= 70 || i % 10 == 0) {
+                    if (!joined || i + 1 == points.size() || points.size() <= 70 || i % 10 == 0 ||
+                        !chart_policy::Join(sample.timestamp, sample.percent, points[i+1].timestamp, points[i+1].percent)) {
                         HBRUSH dot = CreateSolidBrush(rising ? P().green : P().blue);
                         HGDIOBJ oldP = SelectObject(dc, GetStockObject(NULL_PEN));
                         HGDIOBJ oldB = SelectObject(dc, dot);

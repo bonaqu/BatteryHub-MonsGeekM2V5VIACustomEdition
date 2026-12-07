@@ -1,4 +1,5 @@
 #include "widget.h"
+#include "chart_policy.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -1721,6 +1722,7 @@ void ShowCard(HWND strip, int item) {
     Mask glyph;
     int W = minW, y = pad, barY = -1, pct = -1, barAlpha = 255, chartY = -1, chartNow = -1, axisY = 0;
     double forecastHours = -1;
+    long long liveSecondsAgo = 1;
     std::vector<std::pair<long long, int>> chart;
     Mask axisLeft, axisNow, axisEnd;
     Rgb barColor = fg;
@@ -1780,8 +1782,9 @@ void ShowCard(HWND strip, int item) {
             y += lines.back().m.h + Px(2);
         }
         // chart: the recorded levels of the last 24 hours, then the forecast down to empty (dashed)
-        forecastHours = it.percent > 0 ? it.hoursLeft : -1;
-        if (g_chartOn && it.percent >= 0 && (!it.trend.empty() || forecastHours > 0)) {
+        liveSecondsAgo = it.liveSecondsAgo;
+        forecastHours = it.percent > 0 && liveSecondsAgo <= 0 ? it.hoursLeft : -1;
+        if (g_chartOn && (!it.trend.empty() || (it.percent >= 0 && liveSecondsAgo <= 0))) {
             y += Px(8);
             Mask cap = RenderLine((forecastHours > 0 ? T(L"Last 24 hours and forecast") : T(L"Last 24 hours")), body);
             lines.push_back({ std::move(cap), sub, pad, y });
@@ -1860,21 +1863,34 @@ void ShowCard(HWND strip, int item) {
                 for (int xx = -r; xx <= r; xx++)
                     if (xx * xx + yy * yy <= r * r + 1) cv.Blend((int)std::lround(fx) + xx, (int)std::lround(fy) + yy, chartColor, alpha);
         };
-        // the past: recorded readings joined when less than 12 hours apart (a mouse asleep overnight is not a gap), up to now
-        std::vector<std::pair<double, double>> pts;
-        for (const auto& c : chart) pts.push_back({ (double)c.first, (double)c.second });
-        pts.push_back({ 0.0, (double)chartNow });
-        for (size_t i = 0; i + 1 < pts.size(); i++) {
-            if (pts[i + 1].first - pts[i].first > 12 * 3600) { disc(X(pts[i].first), Y(pts[i].second), 1, 200); continue; }
-            line(X(pts[i].first), Y(pts[i].second), X(pts[i + 1].first), Y(pts[i + 1].second), 110, false, false);
+        // Only actual stored observations and the last confirmed host response are plotted.
+        // In particular, cached/sleeping readings never create a new point at "now".
+        std::vector<std::pair<long long, int>> pts;
+        for (const auto& c : chart)
+            if (c.first >= -24 * 3600 && c.first <= 0 && chart_policy::ValidLevel(c.second)) pts.push_back(c);
+        if (liveSecondsAgo <= 0 && liveSecondsAgo >= -24 * 3600 && chart_policy::ValidLevel(chartNow))
+            pts.push_back({liveSecondsAgo, chartNow});
+        std::stable_sort(pts.begin(), pts.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::vector<std::pair<long long,int>> unique;
+        for (const auto& p : pts) {
+            if (!unique.empty() && unique.back().first == p.first) unique.back() = p;
+            else unique.push_back(p);
         }
-        // the forecast: a dashed line from now down to empty
-        if (future > 0) {
+        for (size_t i = 0; i < unique.size(); ++i) {
+            const auto& p = unique[i];
+            const bool joined = i && chart_policy::Join(unique[i-1].first, unique[i-1].second, p.first, p.second);
+            if (joined) line(X(unique[i-1].first), Y(unique[i-1].second), X(p.first), Y(p.second), 110, false, false);
+            if (!joined || i+1 == unique.size() ||
+                !chart_policy::Join(p.first,p.second,unique[i+1].first,unique[i+1].second))
+                disc(X(p.first),Y(p.second),i+1==unique.size()?Px(2)+1:1,210);
+        }
+        // Dashed prediction is visually separate from measured history. Start at the last
+        // host response rather than pretending that a new measurement was made at zero.
+        if (future > 0 && liveSecondsAgo <= 0 && chart_policy::ValidLevel(chartNow)) {
             double endPct = chartNow * (1.0 - future / (forecastHours * 3600.0));
-            line(X(0), Y(chartNow), X(future), Y(endPct), 90, true, false);
+            line(X(liveSecondsAgo), Y(chartNow), X(future), Y(endPct), 90, true, false);
             disc(X(future), Y(endPct), Px(2), 140);
         }
-        disc(X(0), Y(chartNow), Px(2) + 1, 255);  // the current level
         // axis labels: "24h ago" at the left, "Now" under the marker, the time to empty at the right
         lines.push_back({ std::move(axisLeft), sub, cx, axisY });
         int nowLabelX = std::max(cx, std::min(nowX - axisNow.w / 2, cx + cw - axisNow.w));

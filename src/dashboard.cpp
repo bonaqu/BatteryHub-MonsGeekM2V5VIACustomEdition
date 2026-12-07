@@ -4,6 +4,7 @@
 #include "alert_rules.h"
 #include "device_aliases.h"
 #include "i18n.h"
+#include "chart_policy.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -101,29 +102,31 @@ void Text(HDC dc, const std::wstring& str, RECT r, COLORREF color, UINT flags = 
     DrawTextW(dc, str.c_str(), static_cast<int>(str.size()), &r, flags | DT_NOPREFIX);
 }
 
-// Sparkline helper: draws a compact battery history sparkline inside rect
-void DrawSparkline(HDC dc, const RECT& rect, const std::vector<battery_history::Sample>& samples, COLORREF color) {
-    if (samples.size() < 2) return;
-    int w = rect.right - rect.left;
-    int h = rect.bottom - rect.top;
+// History uses the same fixed time range and gap policy as the history viewer.
+void DrawSparkline(HDC dc, const RECT& rect, const std::vector<battery_history::Sample>& samples,
+                   int64_t from, int64_t to, COLORREF color) {
+    if (samples.empty() || to <= from) return;
+    int w = rect.right - rect.left, h = rect.bottom - rect.top;
     if (w <= 10 || h <= 10) return;
-
     HPEN pen = CreatePen(PS_SOLID, 2, color);
+    HBRUSH dot = CreateSolidBrush(color);
     HGDIOBJ oldPen = SelectObject(dc, pen);
-
-    size_t count = samples.size();
-    for (size_t i = 1; i < count; ++i) {
-        int x1 = rect.left + static_cast<int>((i - 1) * w / (count - 1));
-        int y1 = rect.bottom - static_cast<int>(samples[i - 1].percent * h / 100);
-        int x2 = rect.left + static_cast<int>(i * w / (count - 1));
-        int y2 = rect.bottom - static_cast<int>(samples[i].percent * h / 100);
-        y1 = std::clamp(y1, static_cast<int>(rect.top), static_cast<int>(rect.bottom));
-        y2 = std::clamp(y2, static_cast<int>(rect.top), static_cast<int>(rect.bottom));
-        MoveToEx(dc, x1, y1, nullptr);
-        LineTo(dc, x2, y2);
+    HGDIOBJ oldBrush = SelectObject(dc, dot);
+    bool have = false;
+    int px=0, py=0, prevLevel=-1;
+    int64_t prevTime=0;
+    for (const auto& sample : samples) {
+        if (sample.timestamp < from || sample.timestamp > to || !chart_policy::ValidLevel(sample.percent)) continue;
+        const int x = rect.left + (int)std::lround((w-1) * chart_policy::Fraction(sample.timestamp, from, to));
+        const int y = rect.top + (h-1) - (h-1)*sample.percent/100;
+        const bool joined = have && chart_policy::Join(prevTime,prevLevel,sample.timestamp,sample.percent);
+        if (joined) { MoveToEx(dc,px,py,nullptr); LineTo(dc,x,y); }
+        else Ellipse(dc,x-1,y-1,x+2,y+2);
+        px=x; py=y; prevTime=sample.timestamp; prevLevel=sample.percent; have=true;
     }
-    SelectObject(dc, oldPen);
-    DeleteObject(pen);
+    if (have) Ellipse(dc,px-2,py-2,px+3,py+3);
+    SelectObject(dc,oldBrush); SelectObject(dc,oldPen);
+    DeleteObject(dot); DeleteObject(pen);
 }
 
 // Draw a battery progress bar
@@ -255,7 +258,7 @@ void PaintOverview(HWND w, HDC dc, const RECT& area, int64_t now) {
         // Sparkline history graph on right
         auto samples = g_store.For(d.key, now - 86400 * 7, now);
         RECT sparkRect{ left + cardW - Ui(w, 100), top + Ui(w, 58), left + cardW - Ui(w, 16), top + Ui(w, 92) };
-        DrawSparkline(dc, sparkRect, samples, barFill);
+        DrawSparkline(dc, sparkRect, samples, now - 7*86400LL, now, barFill);
 
         // Multi-battery component line if available
         int infoY = top + Ui(w, 102);
@@ -428,7 +431,8 @@ void PaintDetails(HWND w, HDC dc, const RECT& area, int64_t now) {
 
     RECT plotArea{ chartCard.left + Ui(w, 14), rightY + Ui(w, 40), chartCard.right - Ui(w, 14), chartCard.bottom - Ui(w, 30) };
     RoundedRect(dc, plotArea, P().card, P().grid, 6);
-    DrawSparkline(dc, plotArea, samples, P().blue);
+    const auto week = g_store.For(d.key, now - 7*86400LL, now);
+    DrawSparkline(dc, plotArea, week, now - 7*86400LL, now, P().blue);
 
     SelectObject(dc, g_fontSmall);
     Text(dc, T(L"7 days ago"), RECT{ plotArea.left, chartCard.bottom - Ui(w, 24), plotArea.left + Ui(w, 100), chartCard.bottom - Ui(w, 4) }, P().muted);
