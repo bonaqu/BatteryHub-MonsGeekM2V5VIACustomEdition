@@ -41,7 +41,7 @@ MonsGeek M2 V5 VIA  [2.4 GHz receiver]  100%   (monsgeek:342D:E4D3)
 
 - Both original and modified QMK builds completed without compilation errors; the existing warnings remained.
 - The owner entered WB32 DFU, flashed the modified BIN, checked normal operation and verified the custom getter with a Python probe and the native Windows BatteryHub driver.
-- Taskbar display worked after replacing the installed BatteryHub EXE. The owner subsequently confirmed discharge dynamics (displayed percentage decreased).
+- Taskbar display worked after replacing the installed BatteryHub EXE. The owner subsequently confirmed discharge dynamics: the taskbar reading decreased from 100% to 98% during ordinary use.
 - Wired Raw HID was identified as interface 1, receiver Raw HID as interface 2. The driver deliberately limits polling to the latter.
 - VIA automatic definition lookup reported an error; use the official manual V3 JSON instructions.
 - Not yet verified: precise absolute accuracy/full 0–100% calibration, charging state, long-term polling impact on sleep and battery life, a full hardware rollback, other layouts/revisions, Linux, wired battery reporting and Bluetooth. Freshness of a returned sample is not guaranteed.
