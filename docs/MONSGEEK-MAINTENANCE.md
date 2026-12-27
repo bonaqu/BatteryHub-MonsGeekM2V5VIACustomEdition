@@ -72,6 +72,18 @@ The Windows private key stays in the signing profile and cannot be exported. Acc
 
 Для 0.1.3 и следующих версий подпишите проверенные файлы черновика локально командой выше. Загрузите только `SHA256SUMS.v2.sig`, сверьте подпись и опубликуйте выпуск. Закрытый ключ привязан к профилю Windows. До переустановки системы выпустите переходную версию с новым открытым ключом.
 
+### Recovery signer from 0.1.4
+
+0.1.4 adds a recovery public key. Sign the transition with the existing Windows signer so 0.1.3 can verify it. Use the Windows signer routinely. For recovery, use a verified offline backup on a trusted PC. After auditing the matching draft, pass the encrypted file to the existing script and explicitly name the v2 asset. Never commit the backup, its unlock code or a private key. Clients on 0.1.3 need the transition release before a recovery-only signature can work.
+
+~~~powershell
+$version = (Get-Content .\CUSTOM_VERSION -Raw).Trim()
+$backup = Read-Host 'Path to the encrypted recovery key'
+.\scripts\sign-release.ps1 -Version $version -KeyFile $backup -SumsFile .\dist\SHA256SUMS.txt -OutFile .\dist\SHA256SUMS.v2.sig
+~~~
+
+Для восстановления после переустановки Windows используйте проверенную зашифрованную копию. Код введите в защищённом запросе скрипта. Загрузите в черновик только подпись SHA256SUMS.v2.sig. Установите 0.1.4 до перехода на резервный ключ.
+
 ### Legacy password-protected key
 
 The original upstream public key is deliberately removed. The owner's independent public key was committed on 2026-12-07; new clones already contain it. Do not generate another key unless intentionally rotating it. No unsigned installer can be executed by the update mechanism. A custom build never queries the original release feed. Both the downloader and the elevated-install helper verify the independent signature, matching the version-specific installer hash and byte count.

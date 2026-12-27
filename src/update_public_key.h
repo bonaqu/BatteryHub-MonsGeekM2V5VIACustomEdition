@@ -6,5 +6,6 @@ namespace updates {
 inline constexpr const char* ReleaseKeys[] = {
     "RUNTMSAAAAC/yrwDJQG4adMM/BIGFAtDac24AaF+H9XHnGjrGkwGcsGfc3Ik1rzulcqu+wZtDYjCBJw/yPTP2nfMsfaxi2WQ",
     "RUNTMSAAAAAXw6DUohsE7w/FR0nHdrnLiDBESDltVMiYPa2kcUMmxGdi0lyPs2xOhXlI6sBkyx7ahPEEwjYWZaKdnFkFrZ1K",
+    "RUNTMSAAAACIzzUeXGhS4H7K0lsMNA2/+IGBu1lr484lUv5CAVmMhsA4VvPsz+Bd+ZdTZvCWwjNN5SymoBU52yRtfrbwr38E",
 };
 }

@@ -1,5 +1,11 @@
 # Custom Edition changelog / История изменений
 
+## 0.1.4 · 2026-12-27
+
+- Add a recovery public key alongside the existing owner keys. The 0.1.3 signer signs this transition release. Use **Update available → Download and install** in 0.1.3. No user keys, passwords or firmware changes are required.
+
+**RU** · Добавлен резервный открытый ключ для проверки будущих обновлений. Выпуск подписан действующим ключом 0.1.3. В трее выберите «Доступно обновление» → «Скачать и установить». Пользователям не нужны ключи, пароли или новая прошивка.
+
 ## 0.1.3 · 2026-12-27
 
 - Add a second trusted owner key. Windows signs the release manifest locally using a non-exportable user key. The installer and the update helper still require the original signature and SHA-256 checks.

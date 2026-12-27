@@ -9,3 +9,7 @@ third_party/
 .claude/
 CLAUDE.md
 AGENTS.md
+
+# Local release signing material
+*.wbk
+recovery-code.txt
