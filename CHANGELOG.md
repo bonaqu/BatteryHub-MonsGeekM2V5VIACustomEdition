@@ -1,6 +1,14 @@
 # Custom Edition changelog / История изменений
 
-## 0.1.2 (in development)
+## 0.1.3 · 2026-12-27
+
+- Add a second trusted owner key. Windows signs the release manifest locally using a non-exportable user key. The installer and the update helper still require the original signature and SHA-256 checks.
+- Prepare releases as drafts until the owner adds the manifest signature. The new signature asset is `SHA256SUMS.v2.sig`. Versions 0.1.0–0.1.2 need one manual upgrade to trust this signer.
+- Keep real MonsGeek M2 percentage changes in history between regular samples, at most once per minute. Polling frequency and firmware are unchanged.
+
+**RU** · Для перехода с 0.1.0–0.1.2 один раз запустите установщик 0.1.3 вручную поверх установленной версии. После этого трей сможет проверять обновления с новой подписью. История сохраняет изменения заряда M2 между обычными точками графика, максимум раз в минуту. Частота опроса и прошивка не менялись.
+
+## 0.1.2
 
 - Use consistent Russian battery wording, including Battery tracking and Default battery alert.
 - Back off idle discovery and repeated receiver requests for isolated MonsGeek and WLMouse receivers; force manual/device-event refreshes. Cached values are not new observations.
@@ -12,7 +20,7 @@
 - Improve update status and display the source, installation location and download size; keep mandatory signature and hash verification.
 - Add responsive dashboard cards, scrollable content, persistent 80–150% scaling, two more widget styles, per-device color presets and wrapped hover text.
 
-**RU:** центр настроек, диагностика, оформление устройств, масштабирование панели, единая терминология, адаптивный опрос, достоверность показаний, реальная временная шкала и разрывы графиков. В разработке; не опубликованный релиз.
+**RU:** центр настроек, диагностика, оформление устройств, масштабирование панели, единая терминология, адаптивный опрос, достоверность показаний, реальная временная шкала и разрывы графиков.
 
 ## 0.1.1
 

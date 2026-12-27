@@ -262,9 +262,11 @@ static ReleaseResult ParseReleaseObject(const Json& root, const Version& current
         const Json* assetName = asset.Get("name", Json::String);
         if (!assetName) continue;
         // The signed checksum list and its signature: small files at their exact release URLs.
-        for (bool signature : { false, true }) {
-            const char* file = signature ? "SHA256SUMS.txt.sig" : "SHA256SUMS.txt";
-            if (assetName->text != file) continue;
+        // Old clients know only .txt.sig and cannot verify releases signed by the
+        // second owner key. Keep them on the manual migration path. Reject ambiguity.
+        const auto& file = assetName->text;
+        const bool signature = file == "SHA256SUMS.txt.sig" || file == "SHA256SUMS.v2.sig";
+        if (signature || file == "SHA256SUMS.txt") {
             ++(signature ? signatureMatches : sumsMatches);
             const Json* state = asset.Get("state", Json::String);
             const Json* url = asset.Get("browser_download_url", Json::String);

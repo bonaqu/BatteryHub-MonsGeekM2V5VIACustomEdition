@@ -55,6 +55,16 @@ int main() {
     assert(result.size == 42 && result.sha256 == std::string(64, 'a'));
     assert(result.sumsSize == 200 && result.signatureSize == 89);
     assert(result.signatureUrl == std::string("https://github.com/") + Repository + "/releases/download/monsgeek-v1.0.10/SHA256SUMS.txt.sig");
+    auto mixed = Replace(valid, "SHA256SUMS.txt.sig", "SHA256SUMS.v2.sig");
+    assert(ParseRelease(mixed, current, result) == ReleaseResult::Available && !result.CanInstall());
+    auto rotated = Replace(mixed, "SHA256SUMS.txt.sig", "SHA256SUMS.v2.sig");
+    assert(ParseReleaseList("[" + rotated + "]", current, result) == ReleaseResult::Available && result.CanInstall());
+    assert(result.signatureUrl == std::string("https://github.com/") + Repository + "/releases/download/monsgeek-v1.0.10/SHA256SUMS.v2.sig");
+    const auto sig = rotated.substr(rotated.find(",{\"name\":\"SHA256SUMS.v2.sig\""));
+    auto both = valid.substr(0, valid.size() - 2) + sig;
+    assert(ParseRelease(both, current, result) == ReleaseResult::Available && !result.CanInstall());
+    assert(ParseRelease(Replace(rotated, "\"size\":89", "\"size\":1025"), current, result) ==
+           ReleaseResult::Available && !result.CanInstall());
     // Without the signature (not uploaded yet) or the checksum list, the update is shown but not installable.
     assert(ParseRelease(Release("monsgeek-v1.0.10", "[" + Asset() + "]"), current, result) == ReleaseResult::Available && !result.CanInstall());
     assert(ParseRelease(Replace(valid, "\"SHA256SUMS.txt.sig\",\"state\"", "\"other.sig\",\"state\""), current, result) ==

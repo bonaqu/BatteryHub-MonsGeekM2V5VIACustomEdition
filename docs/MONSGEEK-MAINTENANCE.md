@@ -57,6 +57,23 @@ On main, the custom Windows workflow builds and runs tests, creates a portable Z
 
 ## Independent signing / Собственная подпись релизов
 
+### Windows owner key from 0.1.3
+
+The release job prepares a **draft**. Keep it private until verification is complete. Match the draft target to the reviewed commit and successful CI run. Download the manifest and all listed assets into a fresh directory, verify the GitHub digests, corresponding source and installer. In a trusted checkout on the signing PC run Windows PowerShell with the current user's existing CNG key.
+
+~~~powershell
+$version = (Get-Content .\CUSTOM_VERSION -Raw).Trim()
+.\scripts\sign-release.ps1 -Version $version -WindowsKeyName BatteryHub.MonsGeek.Release.v2 -SumsFile .\dist\SHA256SUMS.txt
+~~~
+
+Upload only `SHA256SUMS.v2.sig` to the matching draft. Verify it against the published public key and compare the remote bytes before publishing the prerelease. Verify the public feed and download after publication. Do not upload both signature variants. Old clients recognize only `SHA256SUMS.txt.sig`, so they offer manual migration instead of attempting an incompatible signature. Clients from 0.1.3 accept either filename with exactly one signature, enforce its exact URL and check against the embedded owner keys. The local helper still reads the verified signature from its existing sidecar filename.
+
+The Windows private key stays in the signing profile and cannot be exported. Access to that account permits signing. Before moving PCs or reinstalling Windows, provision the successor and ship a transition release signed on the old PC. Losing the profile may require another manual migration. Never put signing keys on CI.
+
+Для 0.1.3 и следующих версий подпишите проверенные файлы черновика локально командой выше. Загрузите только `SHA256SUMS.v2.sig`, сверьте подпись и опубликуйте выпуск. Закрытый ключ привязан к профилю Windows. До переустановки системы выпустите переходную версию с новым открытым ключом.
+
+### Legacy password-protected key
+
 The original upstream public key is deliberately removed. The owner's independent public key was committed on 2026-12-07; new clones already contain it. Do not generate another key unless intentionally rotating it. No unsigned installer can be executed by the update mechanism. A custom build never queries the original release feed. Both the downloader and the elevated-install helper verify the independent signature, matching the version-specific installer hash and byte count.
 
 **Key bootstrap (already completed for this fork; repository owner only, on a trusted Windows PC, for initial setup or intentional key rotation):**
@@ -70,13 +87,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\new-release-ke
 
 3. Set a strong password locally. The private key is encrypted outside the repository at %USERPROFILE%\.batteryhub-monsgeek\release-key.wbk. Back it up securely. **Never send the private key or password to chat, GitHub or CI.**
 4. Commit/push only src/update_public_key.h (public key). The first installed build must include it. If a keyless build was installed, upgrade it manually once to a build carrying the key.
-5. Request a release through the Custom Edition workflow on main (publish enabled) or an explicit [publish-release] main commit. Download the new release's manifest and all files listed in it to an ordinary folder. Audit the source/build and asset checksums before signing. From the trusted clone:
+5. Request a draft through the Custom Edition workflow on main (publish enabled) or an explicit [publish-release] main commit. Download the draft's manifest and all files listed in it to an ordinary folder. Audit the source/build and asset checksums before signing. From the trusted clone:
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\sign-release.ps1 -Version 0.1.0 -SumsFile "D:\release\SHA256SUMS.txt"
 ~~~
 
-The script verifies the local assets and requests explicit confirmation and the key password. Upload only SHA256SUMS.txt.sig to the matching release. Never reuse an upstream key, sign unknown binaries, or trust an altered manifest. For every new version repeat only the release audit/sign/upload step. The initial workflow publishes a prerelease; the release checker selects the highest newer valid monsgeek-v tag from the most recent 20 release records, including prereleases. Draft and unrelated tags are ignored; exact repository URLs and installer names are validated. Unsigned releases are announced but installable only by manual download. No unattended execution.
+The script verifies the local assets and requests explicit confirmation and the key password. Upload only SHA256SUMS.txt.sig to the matching release. Never reuse an upstream key, sign unknown binaries, or trust an altered manifest. For every new version repeat only the release audit/sign/upload step. The workflow prepares a draft prerelease; the release checker selects the highest newer valid monsgeek-v tag from the most recent 20 release records, including prereleases. Draft and unrelated tags are ignored; exact repository URLs and installer names are validated. Unsigned releases are announced but installable only by manual download. No unattended execution.
 
 **По-русски:** первый публичный ключ владельца уже добавлен. Не создавайте другой ключ без запланированной ротации. При начальной настройке нового форка один раз создают собственный ключ локально и передают только открытый ключ (src/update_public_key.h). Закрытый ключ и пароль оставьте у себя. Для каждого нового релиза скачайте и проверьте перечисленные в SHA256SUMS.txt файлы, подпишите манифест скриптом sign-release.ps1 и добавьте к релизу только SHA256SUMS.txt.sig. Встроенный механизм выполнит проверку подписи и контрольной суммы и предложит установку с подтверждением. Пока ключ не настроен, работают проверка обновлений и переход на релиз, но автоматическое выполнение установщика заблокировано.
 

@@ -392,12 +392,14 @@ notepad "$env:TEMP\MonsGeek-custom-battery-check.txt"
 
 Откройте [**Releases нашего форка**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases), выберите опубликованный выпуск `monsgeek-v…` и раскройте **Assets**. Если релиз ещё не опубликован, переходите к ручной сборке ниже; не скачивайте установщик оригинального BatteryHub в расчёте на поддержку этой прошивки.
 
+**Переход с 0.1.0–0.1.2** — один раз запустите [установщик 0.1.3](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases/tag/monsgeek-v0.1.3) поверх прежней версии. Старые сборки не знают второй ключ подписи. Следующие подписанные версии можно будет установить из трея. Для портативной копии используйте архив portable.
+
 | Файл в релизе | Для чего |
 |---|---|
 | `BatteryHub-MonsGeek-Setup-<версия>.exe` | Установка или замена зарегистрированной версии |
 | `BatteryHub-MonsGeek-<версия>-portable.zip` | Портативное использование без мастера установки |
 | `BatteryHub-MonsGeek-<версия>-source.zip` | Исходники именно этого релиза |
-| `SHA256SUMS.txt` / `SHA256SUMS.txt.sig` | Проверка целостности и подписи манифеста |
+| `SHA256SUMS.txt` / `SHA256SUMS.v2.sig` | Проверка целостности и подписи манифеста |
 
 Скачивайте файлы только из этого форка. Сборки могут не иметь подписи Windows Authenticode; цифровая подпись манифеста нашего обновления — отдельная проверка, она не отключает SmartScreen.
 
@@ -431,7 +433,7 @@ Get-Process BatteryHub -ErrorAction SilentlyContinue | Select-Object Id,Path
 В PowerShell, в папке с файлами релиза (замените версию на свою):
 
 ~~~powershell
-Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.0.exe -Algorithm SHA256
+Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.3.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ~~~
 

@@ -147,7 +147,9 @@ public:
             if (it->key != s.key) continue;
             const int64_t elapsed = s.timestamp - it->timestamp;
             if (elapsed < kStateChangeIntervalSeconds) return false;
-            if (elapsed < kRegularIntervalSeconds && s.charging == it->charging) return false;
+            // Preserve actual M2 steps between regular half-hour samples, with the same write limit.
+            const bool m2Step = s.key == L"monsgeek:342D:E4D3" && s.percent != it->percent;
+            if (elapsed < kRegularIntervalSeconds && s.charging == it->charging && !m2Step) return false;
             break;
         }
         samples.push_back(s);

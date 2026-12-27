@@ -423,12 +423,14 @@ Observe ordinary battery discharge rather than deliberately discharging to shutd
 
 Open [**this fork's Releases**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases), choose a published `monsgeek-v…` release, and expand **Assets**. If no release has been published, build from source below; the upstream BatteryHub installer alone does not support this custom protocol.
 
+**Upgrading from 0.1.0–0.1.2** — Run the [0.1.3 installer](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases/tag/monsgeek-v0.1.3) once in the existing installation folder. Older builds cannot verify the second release key. After migration, use the tray for new signed updates. Portable users should extract the portable ZIP instead.
+
 | Release asset | Purpose |
 |---|---|
 | `BatteryHub-MonsGeek-Setup-<version>.exe` | New installation or replacement of a registered installation |
 | `BatteryHub-MonsGeek-<version>-portable.zip` | Portable use without an installer |
 | `BatteryHub-MonsGeek-<version>-source.zip` | Exact release source |
-| `SHA256SUMS.txt` / `SHA256SUMS.txt.sig` | Integrity and manifest signature verification |
+| `SHA256SUMS.txt` / `SHA256SUMS.v2.sig` | Integrity and manifest signature verification |
 
 Download only from this fork. Packages may lack Windows Authenticode signing; the custom update manifest signature is a separate security mechanism and does not disable SmartScreen.
 
@@ -462,7 +464,7 @@ Migration is designed to preserve preferences, battery history and startup behav
 In PowerShell, inside the release download folder (adjust the version):
 
 ~~~powershell
-Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.0.exe -Algorithm SHA256
+Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.3.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ~~~
 
@@ -983,12 +985,14 @@ notepad "$env:TEMP\MonsGeek-custom-battery-check.txt"
 
 Откройте [**Releases нашего форка**](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases), выберите опубликованный выпуск `monsgeek-v…` и раскройте **Assets**. Если релиз ещё не опубликован, переходите к ручной сборке ниже; не скачивайте установщик оригинального BatteryHub в расчёте на поддержку этой прошивки.
 
+**Переход с 0.1.0–0.1.2** — один раз запустите [установщик 0.1.3](https://github.com/bonaqu/BatteryHub-MonsGeekM2V5VIACustomEdition/releases/tag/monsgeek-v0.1.3) поверх прежней версии. Старые сборки не знают второй ключ подписи. Следующие подписанные версии можно будет установить из трея. Для портативной копии используйте архив portable.
+
 | Файл в релизе | Для чего |
 |---|---|
 | `BatteryHub-MonsGeek-Setup-<версия>.exe` | Установка или замена зарегистрированной версии |
 | `BatteryHub-MonsGeek-<версия>-portable.zip` | Портативное использование без мастера установки |
 | `BatteryHub-MonsGeek-<версия>-source.zip` | Исходники именно этого релиза |
-| `SHA256SUMS.txt` / `SHA256SUMS.txt.sig` | Проверка целостности и подписи манифеста |
+| `SHA256SUMS.txt` / `SHA256SUMS.v2.sig` | Проверка целостности и подписи манифеста |
 
 Скачивайте файлы только из этого форка. Сборки могут не иметь подписи Windows Authenticode; цифровая подпись манифеста нашего обновления — отдельная проверка, она не отключает SmartScreen.
 
@@ -1022,7 +1026,7 @@ Get-Process BatteryHub -ErrorAction SilentlyContinue | Select-Object Id,Path
 В PowerShell, в папке с файлами релиза (замените версию на свою):
 
 ~~~powershell
-Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.0.exe -Algorithm SHA256
+Get-FileHash .\BatteryHub-MonsGeek-Setup-0.1.3.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ~~~
 

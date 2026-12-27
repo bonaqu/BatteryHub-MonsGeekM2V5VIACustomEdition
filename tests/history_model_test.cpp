@@ -18,6 +18,13 @@ int main() {
     assert(UnhexKey(HexKey(unicode), decoded.key) && decoded.key == unicode);
     assert(!UnhexKey("GGGGGGGG", decoded.key));
     assert(!UnhexKey("FFFF", decoded.key));
+    Store m2;
+    const auto key = L"monsgeek:342D:E4D3";
+    assert(m2.Record({key, now-400, 52, false}));
+    assert(!m2.Record({key, now-399, 51, false}));
+    assert(m2.Record({key, now-340, 51, false}));
+    assert(!m2.Record({key, now-200, 51, false}));
+    assert(m2.Record({key, now-100, 23, false}));
     Store s;
     assert(s.Record(a));
     assert(!s.Record(a));

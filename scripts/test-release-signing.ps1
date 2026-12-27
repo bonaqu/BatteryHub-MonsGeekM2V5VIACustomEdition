@@ -21,6 +21,7 @@ $version = '9.8.7'
 $password = ConvertTo-SecureString 'throwaway-CI-fixture-password' -AsPlainText -Force
 $private = $null
 $key = $null
+$testSigner = $null
 
 function Expect-Failure([scriptblock]$Action, [string]$Expected) {
     $failed = $false
@@ -69,8 +70,24 @@ try {
     if ($signature.Length -ne 64 -or -not (Test-ReleaseSignature ([IO.File]::ReadAllBytes($manifest)) $signature $pub)) {
         throw 'Round-trip signing test failed.'
     }
+    $testName = 'BatteryHub.MonsGeek.Test.' + [guid]::NewGuid().ToString('N')
+    $params = New-Object Security.Cryptography.CngKeyCreationParameters
+    $params.ExportPolicy = [Security.Cryptography.CngExportPolicies]::None
+    $testSigner = [Security.Cryptography.CngKey]::Create([Security.Cryptography.CngAlgorithm]::ECDsaP256, $testName, $params)
+    $windowsPublic = Get-PublicKeyText $testSigner
+    $v2 = Join-Path $assets 'SHA256SUMS.v2.sig'
+    $rejected = $false
+    try { & $sign -Version $version -WindowsKeyName $testName -SumsFile $manifest -Yes }
+    catch { if ($_.Exception.Message -notlike '*does not match*') { throw }; $rejected = $true }
+    if (!$rejected -or (Test-Path -LiteralPath $v2)) { throw 'Accepted an untrusted Windows signer.' }
+    [IO.File]::AppendAllText((Join-Path $clone 'src\update_public_key.h'), [Environment]::NewLine + '"' + $windowsPublic + '"')
+    & $sign -Version $version -WindowsKeyName $testName -SumsFile $manifest -Yes
+    $windowsSig = [Convert]::FromBase64String([IO.File]::ReadAllText($v2).Trim())
+    if (!(Test-ReleaseSignature ([IO.File]::ReadAllBytes($manifest)) $windowsSig $windowsPublic)) { throw 'Windows signing failed.' }
+    Write-Host 'PASS: non-exportable Windows key, wrong signer rejected, v2 signature verified.'
     Write-Host 'PASS: PowerShell syntax, duplicate/malformed/missing/tampered assets and local ECDSA signing round-trip.'
 } finally {
+    if ($testSigner) { $testSigner.Delete(); $testSigner.Dispose() }
     if ($key) { $key.Dispose() }
     if ($private) { [Array]::Clear($private, 0, $private.Length) }
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue

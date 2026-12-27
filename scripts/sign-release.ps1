@@ -7,6 +7,7 @@ param(
     [string]$SumsFile,
     [string]$OutFile,
     [Security.SecureString]$Password,
+    [ValidatePattern('^BatteryHub[.]MonsGeek[.][a-zA-Z0-9.-]+$')][string]$WindowsKeyName,
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -19,7 +20,10 @@ if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
 foreach ($part in $Version.Split('.')) {
     if ($part.Length -gt 5 -or [int]$part -gt 65535) { throw 'Version component exceeds 65535.' }
 }
-if (-not (Test-Path -LiteralPath $KeyFile -PathType Leaf)) { throw "No release key file: $KeyFile" }
+if ($WindowsKeyName -and ($PSBoundParameters.ContainsKey('KeyFile') -or $PSBoundParameters.ContainsKey('Password'))) {
+    throw 'Select either a Windows key or a password-protected key file.'
+}
+if (!$WindowsKeyName -and !(Test-Path -LiteralPath $KeyFile -PathType Leaf)) { throw "No release key file: $KeyFile" }
 if (-not $SumsFile) {
     $SumsFile = Join-Path (Get-Location) 'SHA256SUMS.txt'
     if (Test-Path -LiteralPath $SumsFile) { throw 'Pass -SumsFile for an existing local manifest.' }
@@ -30,7 +34,8 @@ if (-not $SumsFile) {
 }
 $manifestPath = (Resolve-Path -LiteralPath $SumsFile).Path
 $manifestDir = Split-Path $manifestPath -Parent
-if (-not $OutFile) { $OutFile = Join-Path $manifestDir 'SHA256SUMS.txt.sig' }
+$sigName = if ($WindowsKeyName) { 'SHA256SUMS.v2.sig' } else { 'SHA256SUMS.txt.sig' }
+if (-not $OutFile) { $OutFile = Join-Path $manifestDir $sigName }
 if ([IO.Path]::GetFullPath($OutFile) -eq [IO.Path]::GetFullPath($manifestPath)) {
     throw 'Signature output must not overwrite the manifest.'
 }
@@ -51,7 +56,7 @@ foreach ($rawLine in ($text -split '\n')) {
     }
     $name = $Matches[2]
     $expectedHash = $Matches[1].ToUpperInvariant()
-    if ($name.EndsWith('.') -or $name -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' -or $name -match '^SHA256SUMS\.txt(\.sig)?$' -or $seen.ContainsKey($name)) {
+    if ($name.EndsWith('.') -or $name -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' -or $name -match '^SHA256SUMS\.(txt(\.sig)?|v2\.sig)$' -or $seen.ContainsKey($name)) {
         throw "Duplicate or unsafe asset name: $name"
     }
     $seen[$name] = $true
@@ -78,17 +83,25 @@ if (-not $Yes) {
     $answer = Read-Host "Sign this verified list for Custom Edition $Version? Only sign a release you have audited (y/n)"
     if ($answer -ne 'y') { Write-Host 'Not signed.'; return }
 }
-if (-not $Password) { $Password = Read-Host 'Key password' -AsSecureString }
+if (!$WindowsKeyName -and !$Password) { $Password = Read-Host 'Key password' -AsSecureString }
 
 $private = $null
 $key = $null
 $ecdsa = $null
 try {
-    $private = Unprotect-ReleaseKey ([IO.File]::ReadAllBytes($KeyFile)) $Password
-    $key = [Security.Cryptography.CngKey]::Import($private, [Security.Cryptography.CngKeyBlobFormat]::EccPrivateBlob)
+    if ($WindowsKeyName) {
+        # Current user only. Never export private material or fall back to another signer.
+        $key = [Security.Cryptography.CngKey]::Open($WindowsKeyName)
+        if ($key.Algorithm.Algorithm -ne 'ECDSA_P256' -or $key.ExportPolicy -ne [Security.Cryptography.CngExportPolicies]::None) {
+            throw 'Expected a non-exportable Windows P-256 signing key.'
+        }
+    } else {
+        $private = Unprotect-ReleaseKey ([IO.File]::ReadAllBytes($KeyFile)) $Password
+        $key = [Security.Cryptography.CngKey]::Import($private, [Security.Cryptography.CngKeyBlobFormat]::EccPrivateBlob)
+    }
     $publicText = Get-PublicKeyText $key
     $header = [IO.File]::ReadAllText((Join-Path $root 'src\update_public_key.h'))
-    if ($header -notmatch [regex]::Escape('"' + $publicText + '"')) {
+    if ($header -cnotmatch [regex]::Escape('"' + $publicText + '"')) {
         throw 'The signing key does not match the trusted public key in src\update_public_key.h.'
     }
     $ecdsa = New-Object Security.Cryptography.ECDsaCng($key)
@@ -104,5 +117,5 @@ try {
     if ($private) { [Array]::Clear($private, 0, $private.Length) }
 }
 Write-Host "Signature written to $OutFile"
-Write-Host "Upload only SHA256SUMS.txt.sig to https://github.com/$repo/releases/edit/monsgeek-v$Version"
+Write-Host "Upload only $sigName to https://github.com/$repo/releases/edit/monsgeek-v$Version"
 if (-not $Yes) { Start-Process "https://github.com/$repo/releases/edit/monsgeek-v$Version" }
